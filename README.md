@@ -7,6 +7,8 @@ display, a reference trace, averaging, sin(x)/x interpolation, frame
 files, CSV and PNG/SVG export, a recorder, protocol decoding (UART, I2C,
 SPI, CAN, 1-Wire) and zero-offset calibration.
 
+![OpenHantek6xx4 with I2C on CH1 and CH3 decoded, UART on CH2 and the 1 kHz probe compensation signal on CH4](docs/screenshot.png)
+
 ## Build
 
 Dependencies: CMake >= 3.21, a C++17 compiler, Qt 6.2 or newer (Widgets, OpenGL, OpenGLWidgets, Svg),
