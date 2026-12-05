@@ -3,6 +3,7 @@
 #include "mainwindow.h"
 
 #include "acquisition.h"
+#include "calibrationwizard.h"
 #include "docks.h"
 #include "format.h"
 #include "scopewidget.h"
@@ -56,6 +57,12 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *
     csvAction->setShortcut(Qt::CTRL | Qt::Key_E);
     csvAction->setToolTip(tr("Write the frame on screen as volts per channel against time (Ctrl+E)"));
     connect(csvAction, &QAction::triggered, this, &MainWindow::exportFrameCsv);
+    auto *calibrationAction = fileToolbar->addAction(tr("Calibration…"));
+    calibrationAction->setToolTip(tr("Zero-offset calibration of the device, with EEPROM backup and restore"));
+    connect(calibrationAction, &QAction::triggered, this, [this] {
+        CalibrationWizard wizard(acquisition_, this);
+        wizard.exec();
+    });
 
     auto *toolbar = addToolBar(tr("Acquisition"));
     toolbar->setObjectName("acquisitionToolbar");

@@ -21,6 +21,7 @@
 
 #include <atomic>
 #include <deque>
+#include <functional>
 #include <memory>
 
 struct Acquired {
@@ -53,6 +54,10 @@ public:
     // Runs autoset from these settings between captures; autosetFinished()
     // carries the result.
     void requestAutoset(const processing::ScopeSettings &s);
+    // Runs job with the device in this thread between captures, as soon as
+    // a device is open; acquisition then continues from fresh settings. The
+    // job reports back itself (queued calls into the GUI thread).
+    void runOnDevice(std::function<void(h6xx4::Device &)> job);
     // The most recent result, or nullptr when none arrived since the last call.
     std::shared_ptr<const Acquired> takeLatest();
 
@@ -73,6 +78,9 @@ private:
     void captureFrame();
     void readRoll();
     void runAutoset();
+    void runJobs();
+    // Whether a wait for the device should end for other work.
+    bool interrupted() const;
     // Configures, lets the front end settle unless it is the same as with
     // the previous settings, and captures one frame; false when interrupted.
     bool captureOnce(const h6xx4::Settings &settings, const h6xx4::Settings *previous, h6xx4::Frame &frame);
@@ -88,6 +96,9 @@ private:
     std::atomic<bool> dirty_{true};
     std::atomic<bool> running_{true};
     std::atomic<bool> autosetRequested_{false};
+    QMutex jobsLock_;
+    std::deque<std::function<void(h6xx4::Device &)>> jobs_;
+    std::atomic<bool> jobPending_{false};
     processing::ScopeSettings autosetFrom_;
 
     processing::ScopeSettings settings_;

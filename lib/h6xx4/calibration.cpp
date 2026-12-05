@@ -2,7 +2,11 @@
 
 #include "calibration.h"
 
+#include "names.h"
+
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <string>
 
 namespace h6xx4::calibration {
@@ -101,6 +105,48 @@ DacPair calibrate_point(const std::function<double(int)> &measure)
         throw CalibrationError("calibration: the code does not rise with the DAC value (slope "
                                + std::to_string(line.slope) + ")");
     return {round_even((0 - line.offset) / line.slope), round_even((CODE_MAX - line.offset) / line.slope)};
+}
+
+std::vector<std::string> implausible(const std::map<Point, DacPair> &results, const OffsetTable &stored,
+                                     bool storedCalibrated)
+{
+    std::vector<std::string> problems;
+    if (results.empty())
+        return problems;
+    std::vector<int> spans;
+    for (const auto &[p, dac] : results)
+        spans.push_back(dac.code255 - dac.code0);
+    std::nth_element(spans.begin(), spans.begin() + long(spans.size() / 2), spans.end());
+    const double median = spans[spans.size() / 2];
+    for (const auto &[p, dac] : results) {
+        std::string name = "CH" + std::to_string(p.channel + 1) + " " + std::string(VDIV_NAMES[p.vdiv]) + "/div "
+                           + std::string(TIMEBASE_NAMES[p.timebase]) + "/div";
+        const int span = dac.code255 - dac.code0;
+        if (span <= 0 || std::fabs(span / median - 1) > MAX_SPAN_SPREAD) {
+            problems.push_back(name + ": span " + std::to_string(span) + " differs from the others ("
+                               + std::to_string(int(median)) + ")");
+            continue;
+        }
+        if (!storedCalibrated)
+            continue;
+        const int i = table_index(p.channel, p.vdiv, p.timebase);
+        const int old0 = stored[i] - STORE_BIAS, old255 = stored[i + 1] - STORE_BIAS;
+        const int oldSpan = old255 - old0;
+        if (oldSpan <= 0 || std::fabs(double(span) / oldSpan - 1) > MAX_SPAN_CHANGE) {
+            problems.push_back(name + ": span " + std::to_string(span) + " against " + std::to_string(oldSpan)
+                               + " stored");
+            continue;
+        }
+        const double shift0 = (dac.code0 - old0) * CODE_MAX / oldSpan;
+        const double shift255 = (dac.code255 - old255) * CODE_MAX / oldSpan;
+        if (std::fabs(shift0) > MAX_SHIFT_CODES || std::fabs(shift255) > MAX_SHIFT_CODES) {
+            char text[96];
+            std::snprintf(text, sizeof text, ": shifted by %.1f / %.1f screen codes from the stored table", shift0,
+                          shift255);
+            problems.push_back(name + text);
+        }
+    }
+    return problems;
 }
 
 OffsetTable store(const OffsetTable &stored, const std::map<Point, DacPair> &results)

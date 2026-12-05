@@ -205,6 +205,45 @@ void test_write(const std::filesystem::path &dir)
     }
 }
 
+// A calibrated table of 36 points with a span of 28000 (110 DAC values per
+// screen code) and results equal to it.
+void test_plausibility()
+{
+    OffsetTable stored{};
+    std::map<cal::Point, cal::DacPair> results;
+    for (int ch = 0; ch < 4; ch++)
+        for (int vdiv : cal::VDIV_ROWS)
+            for (int tb : cal::TIMEBASE_STEPS) {
+                cal::DacPair dac{20000 + 100 * ch, 48000 + 100 * ch};
+                int i = cal::table_index(ch, vdiv, tb);
+                stored[i] = uint16_t(dac.code0 + cal::STORE_BIAS);
+                stored[i + 1] = uint16_t(dac.code255 + cal::STORE_BIAS);
+                results[{ch, vdiv, tb}] = dac;
+            }
+    check(cal::implausible(results, stored, true).empty(), "results equal to the stored table are plausible");
+
+    auto shifted = results;
+    shifted[{1, 8, 7}].code0 += 110; // one screen code
+    shifted[{1, 8, 7}].code255 += 110;
+    check(cal::implausible(shifted, stored, true).empty(), "a shift of one code is plausible");
+
+    shifted[{1, 8, 7}].code0 += 1100; // eleven codes
+    shifted[{1, 8, 7}].code255 += 1100;
+    auto problems = cal::implausible(shifted, stored, true);
+    check(problems.size() == 1 && problems[0].find("CH2 1V/div 500ns/div: shifted") == 0,
+          "a shift of eleven codes is refused: " + (problems.empty() ? std::string() : problems[0]));
+    check(cal::implausible(shifted, stored, false).empty(), "shifts are not checked against an uncalibrated table");
+
+    auto wider = results;
+    wider[{3, 11, 8}].code255 += 2000; // span +7 %
+    check(cal::implausible(wider, stored, true).size() == 1, "a span 7 % wider than stored is refused");
+    check(cal::implausible(wider, stored, false).empty(), "a span 7 % off the others is accepted");
+
+    auto broken = results;
+    broken[{0, 5, 6}].code255 = broken[{0, 5, 6}].code0 + 20000; // span -29 %
+    check(cal::implausible(broken, stored, false).size() == 1, "a span far from the others is refused");
+}
+
 } // namespace
 
 int main()
@@ -216,6 +255,7 @@ int main()
     test_point_precision();
     test_point_errors();
     test_table();
+    test_plausibility();
     test_write(dir);
 
     std::filesystem::remove_all(dir);

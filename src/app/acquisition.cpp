@@ -53,6 +53,45 @@ void Acquisition::requestAutoset(const processing::ScopeSettings &s)
     autosetRequested_ = true;
 }
 
+void Acquisition::runOnDevice(std::function<void(h6xx4::Device &)> job)
+{
+    QMutexLocker lock(&jobsLock_);
+    jobs_.push_back(std::move(job));
+    jobPending_ = true;
+}
+
+void Acquisition::runJobs()
+{
+    for (;;) {
+        std::function<void(h6xx4::Device &)> job;
+        {
+            QMutexLocker lock(&jobsLock_);
+            if (jobs_.empty()) {
+                jobPending_ = false;
+                break;
+            }
+            job = std::move(jobs_.front());
+            jobs_.pop_front();
+        }
+        try {
+            job(*device_);
+        } catch (const std::exception &e) {
+            // Jobs report their own errors; one that escapes is a lost device.
+            device_.reset();
+            emit disconnected(QString::fromUtf8(e.what()));
+            setState(QStringLiteral("Device lost: %1").arg(e.what()));
+            break;
+        }
+    }
+    // Jobs leave the device configured their own way.
+    dirty_ = true;
+}
+
+bool Acquisition::interrupted() const
+{
+    return isInterruptionRequested() || dirty_ || !running_ || autosetRequested_ || jobPending_;
+}
+
 void Acquisition::setRunning(bool running)
 {
     running_ = running;
@@ -81,7 +120,7 @@ void Acquisition::pause(int ms)
 {
     auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
     while (std::chrono::steady_clock::now() < end) {
-        if (isInterruptionRequested() || dirty_ || !running_ || autosetRequested_)
+        if (interrupted())
             return;
         msleep(std::min<int>(IDLE_POLL_MS, ms));
     }
@@ -168,7 +207,7 @@ void Acquisition::captureFrame()
     unsigned int status;
     bool waiting = false;
     while (!((status = device_->read_status()) & h6xx4::STATUS_READY)) {
-        if (isInterruptionRequested() || dirty_ || !running_ || autosetRequested_)
+        if (interrupted())
             return;
         if (!waiting && !deviceSettings_.auto_sweep) {
             setState("Waiting for trigger");
@@ -254,6 +293,11 @@ void Acquisition::run()
     while (!isInterruptionRequested()) {
         if (!device_ && !openDevice()) {
             msleep(RECONNECT_INTERVAL_MS);
+            continue;
+        }
+        if (jobPending_) {
+            setState("Device busy");
+            runJobs();
             continue;
         }
         if (autosetRequested_) {

@@ -23,6 +23,7 @@
 #include <functional>
 #include <map>
 #include <stdexcept>
+#include <string>
 #include <tuple>
 #include <vector>
 
@@ -76,6 +77,17 @@ DacPair calibrate_point(const std::function<double(int)> &measure);
 // The stored table (as in the EEPROM) with the calibrated points replaced,
 // the storage bias added and the table marked valid.
 OffsetTable store(const OffsetTable &stored, const std::map<Point, DacPair> &results);
+
+// Problems that make results implausible, empty when they look right.
+// Every point's code-0 to code-255 span is checked against the median span
+// of the results; when the stored table is a calibrated one (as in the
+// EEPROM, with the storage bias), each point is also checked against it:
+// legitimate calibrations stay within about one screen code of each other.
+std::vector<std::string> implausible(const std::map<Point, DacPair> &results, const OffsetTable &stored,
+                                     bool storedCalibrated);
+constexpr double MAX_SHIFT_CODES = 8;      // against the stored table, in screen codes
+constexpr double MAX_SPAN_CHANGE = 0.05;   // against the stored table
+constexpr double MAX_SPAN_SPREAD = 0.10;   // against the median of the results
 
 std::vector<uint8_t> encode_image(const OffsetTable &values);
 OffsetTable decode_image(const std::vector<uint8_t> &image);
