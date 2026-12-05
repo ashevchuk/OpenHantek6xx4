@@ -30,7 +30,7 @@ public:
     // timeScale: the markers' scale of the frame, for the zoomed timebase.
     void showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces,
                     const std::array<processing::Trace, processing::TRACE_COUNT> &spectra,
-                    const processing::Trace &math,
+                    const processing::Trace &math, const processing::Trace &xy,
                     const processing::CursorScale &timeScale);
     // The record of the frame on screen, for the overview above the screen.
     void showRecord(const processing::RecordExtent &extent, double triggerX);

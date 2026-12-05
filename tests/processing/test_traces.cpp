@@ -122,6 +122,24 @@ int main()
         check(at_zero, "the sample at the trigger crossing is drawn at x = 0");
     }
 
+    // X-Y: CH1 against CH4, the samples on screen of the Y-T view.
+    {
+        auto g = ramp_frame(4096, 50);
+        ScreenWindow w{250, 0.5, false};
+        auto xy = xyTrace(g, 0, 3, w);
+        auto range = screenRange(g, 0, w);
+        bool diagonal = xy.size() == 2 * size_t(range.second - range.first + 1);
+        for (size_t k = 0; diagonal && k < xy.size(); k += 2) {
+            long i = range.first + long(k / 2);
+            diagonal = near(xy[k], (i % 256 - 128) / 31.0) && near(xy[k + 1], xy[k]);
+        }
+        check(diagonal, "x-y of equal channels is the diagonal, one point per sample on screen");
+        g.settings.level[3] = 128;
+        w.invert[3] = true;
+        xy = xyTrace(g, 0, 3, w);
+        check(!xy.empty() && near(xy[1], -xy[0]) && near(xy[3], -xy[2]), "an inverted y channel is mirrored");
+    }
+
     // Interpolation. A sine of 100 codes amplitude, 4 samples per period, at
     // 2 samples per division (trigger in the middle of 4096 samples).
     {

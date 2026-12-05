@@ -17,6 +17,10 @@ namespace processing {
 
 enum class Sweep { Auto, Normal, Single };
 enum class TriggerType { Edge, PulseWidth };
+// Y-T, or X-Y of two channels drawn as lines or dots.
+enum class DisplayFormat { YT, XYLines, XYDots };
+constexpr int DISPLAY_FORMAT_COUNT = 3;
+const char *displayFormatName(DisplayFormat f);
 
 struct ChannelSettings {
     bool enabled = false;
@@ -37,6 +41,7 @@ struct ScopeSettings {
     bool peak_detect = false;
     int average = 1; // frames averaged; 1 is off (display only, not in roll mode)
     Interpolation interpolation = Interpolation::Sinc; // display only
+    DisplayFormat format = DisplayFormat::YT;          // display only
     int trigger_source = 0;
     bool trigger_falling = false;
     TriggerType trigger_type = TriggerType::Edge;
@@ -77,6 +82,9 @@ struct ScopeSettings {
     // The probe factor with the sign of the inversion: volts computed with it
     // are those of the inverted channel.
     double signed_probe(int channel) const;
+    // X-Y: the first two enabled channels drive x and y; {-1, -1} with
+    // fewer than two.
+    std::pair<int, int> xy_channels() const;
     // Values of the math channel for a frame captured with these settings;
     // empty when it is off or a source channel has no samples.
     std::vector<double> math_values(const h6xx4::Frame &frame) const;

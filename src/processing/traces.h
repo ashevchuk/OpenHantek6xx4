@@ -48,6 +48,11 @@ constexpr double SINC_POINTS_PER_DIV = 100;
 std::array<Trace, h6xx4::CHANNELS> traces(const h6xx4::Frame &frame, const ScreenWindow &window,
                                           Interpolation interpolation = Interpolation::Linear);
 
+// X-Y display: for each sample on screen in the Y-T view, x and y are the
+// vertical screen positions (divisions, inversion applied) of x_channel
+// and y_channel, so each channel keeps its V/div and position.
+Trace xyTrace(const h6xx4::Frame &frame, int x_channel, int y_channel, const ScreenWindow &window);
+
 // Values of the frame's samples (the math channel) drawn with per_div
 // value units per division and value 0 at zero_divs from the centre.
 Trace valueTrace(const h6xx4::Frame &frame, const std::vector<double> &values, double per_div, double zero_divs,

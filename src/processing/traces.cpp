@@ -140,6 +140,15 @@ Trace drawSamples(const h6xx4::Frame &frame, long n, Value value, Y y, const Scr
     return t;
 }
 
+// Vertical screen position of a channel's code, in divisions; inverted
+// channels are mirrored about their 0 V code.
+float codeDivs(const h6xx4::Frame &frame, const ScreenWindow &window, int channel, double code)
+{
+    if (window.invert[channel])
+        code = 2.0 * frame.settings.level[channel] - code;
+    return float((code - h6xx4::SCREEN_CENTER_CODE) / h6xx4::CODES_PER_DIV);
+}
+
 } // namespace
 
 std::array<Trace, h6xx4::CHANNELS> traces(const h6xx4::Frame &frame, const ScreenWindow &window,
@@ -148,17 +157,28 @@ std::array<Trace, h6xx4::CHANNELS> traces(const h6xx4::Frame &frame, const Scree
     std::array<Trace, h6xx4::CHANNELS> out;
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
         const auto &codes = frame.codes[ch];
-        // Inverted: mirrored about the channel's 0 V code.
-        const double mirror = window.invert[ch] ? 2.0 * frame.settings.level[ch] : 0;
-        auto screenY = [&](double code) {
-            return float(((window.invert[ch] ? mirror - code : code) - h6xx4::SCREEN_CENTER_CODE)
-                         / h6xx4::CODES_PER_DIV);
-        };
+        auto screenY = [&](double code) { return codeDivs(frame, window, ch, code); };
         out[ch] = drawSamples(
             frame, static_cast<long>(codes.size()), [&](long i) { return double(codes[size_t(i)]); }, screenY,
             window, interpolation);
     }
     return out;
+}
+
+Trace xyTrace(const h6xx4::Frame &frame, int x_channel, int y_channel, const ScreenWindow &window)
+{
+    Trace t;
+    const auto &xs = frame.codes[x_channel], &ys = frame.codes[y_channel];
+    const long n = static_cast<long>(std::min(xs.size(), ys.size()));
+    auto [first, last] = samplesOnScreen(frame, n, window);
+    if (first > last)
+        return t;
+    t.reserve(2 * static_cast<size_t>(last - first + 1));
+    for (long i = first; i <= last; i++) {
+        t.push_back(codeDivs(frame, window, x_channel, xs[size_t(i)]));
+        t.push_back(codeDivs(frame, window, y_channel, ys[size_t(i)]));
+    }
+    return t;
 }
 
 Trace valueTrace(const h6xx4::Frame &frame, const std::vector<double> &values, double per_div, double zero_divs,

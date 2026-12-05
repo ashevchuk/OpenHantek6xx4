@@ -202,6 +202,8 @@ ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent
 
 void ScopeWidget::updateZoom(bool zoom)
 {
+    // X-Y has no time axis to zoom into.
+    zoom = zoom && model_->scope().format == processing::DisplayFormat::YT;
     zoomView_->setVisible(zoom);
     zoomLabel_->setVisible(zoom);
     layout_->setRowStretch(ZoomRow, zoom ? 1 : 0);
@@ -229,10 +231,11 @@ void ScopeWidget::updateCursors()
 
 void ScopeWidget::showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces,
                              const std::array<processing::Trace, processing::TRACE_COUNT> &spectra,
-                             const processing::Trace &math, const processing::CursorScale &timeScale)
+                             const processing::Trace &math, const processing::Trace &xy,
+                             const processing::CursorScale &timeScale)
 {
-    view_->showTraces(traces, spectra, math);
-    zoomView_->showTraces(traces, spectra, math);
+    view_->showTraces(traces, spectra, math, xy);
+    zoomView_->showTraces(traces, spectra, math, xy);
     timeScale_ = timeScale;
     updateZoomLabel();
 }
@@ -281,6 +284,10 @@ void ScopeWidget::updateLabels()
                              .arg(s.math.source_b + 1)
                              .arg(siFormat(s.math.scale, QString::fromUtf8(processing::mathUnit(s.math.operation)), 3)),
                          model_->color(processing::MATH_TRACE));
+    if (s.format != processing::DisplayFormat::YT) {
+        auto [x, y] = s.xy_channels();
+        parts << unbroken(x < 0 ? tr("X-Y needs two channels") : tr("X-Y: X CH%1, Y CH%2").arg(x + 1).arg(y + 1));
+    }
     const double secondsPerDiv = s.window(labelRate_).samples_per_div / labelRate_;
     parts << unbroken(tr("%1/div, %2/s").arg(siFormat(secondsPerDiv, "s", 3), siFormat(labelRate_, "Sa", 3)));
     parts << (s.roll() ? unbroken(tr("Roll"))
@@ -340,6 +347,12 @@ void ScopeWidget::updateFromModel()
     if (triggerVisible)
         triggerPositionSlider_->setValue(0, triggerOnScreen);
     overview_->setOffset(s.view_offset);
-    overview_->setVisible(!s.roll());
+    // X-Y has no time axis: no record overview, trigger position or markers.
+    const bool yt = s.format == processing::DisplayFormat::YT;
+    overview_->setVisible(!s.roll() && yt);
+    triggerPositionSlider_->setVisible(yt);
+    markerSlider_->setVisible(yt);
+    view_->setFormat(s.format, std::max(0, s.xy_channels().second));
+    updateZoom(model_->zoom());
     triggerPositionSlider_->setColor(0, model_->color(s.trigger_source));
 }

@@ -108,6 +108,10 @@ processing::ScopeSettings loadScope(Store &store)
     for (int i = 0; i < processing::INTERPOLATION_COUNT; i++)
         if (interpolation == processing::interpolationName(processing::Interpolation(i)))
             s.interpolation = processing::Interpolation(i);
+    QString format = h.value("format").toString();
+    for (int i = 0; i < processing::DISPLAY_FORMAT_COUNT; i++)
+        if (format == processing::displayFormatName(processing::DisplayFormat(i)))
+            s.format = processing::DisplayFormat(i);
     auto t = group(store, "trigger");
     s.trigger_source = std::clamp(t.value("source", s.trigger_source + 1).toInt() - 1, 0, h6xx4::CHANNELS - 1);
     s.trigger_falling = t.value("slope", "rising").toString() == "falling";
@@ -180,6 +184,7 @@ void saveScope(Store &store, const processing::ScopeSettings &s)
     h.setValue("viewOffset", s.view_offset);
     h.setValue("average", s.average);
     h.setValue("interpolation", processing::interpolationName(s.interpolation));
+    h.setValue("format", processing::displayFormatName(s.format));
     auto t = group(store, "trigger");
     t.setValue("source", s.trigger_source + 1);
     t.setValue("slope", s.trigger_falling ? "falling" : "rising");

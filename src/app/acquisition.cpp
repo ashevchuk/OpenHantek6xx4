@@ -187,6 +187,9 @@ std::shared_ptr<Acquired> analyse(h6xx4::Frame frame, const processing::ScopeSet
     a->traces = processing::traces(frame, a->window, settings.interpolation);
     auto in = settings.analysis_input(frame.sample_rate);
     a->measurements = analyzer.analyze(frame, in);
+    auto [xChannel, yChannel] = settings.xy_channels();
+    if (settings.format != processing::DisplayFormat::YT && xChannel >= 0)
+        a->xyTrace = processing::xyTrace(frame, xChannel, yChannel, a->window);
     const auto math = settings.math_values(frame);
     if (!math.empty()) {
         a->mathTrace = processing::valueTrace(frame, math, settings.math.scale, settings.math.zero_divs, a->window,

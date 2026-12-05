@@ -93,6 +93,21 @@ double ScopeSettings::signed_probe(int channel) const
     return channels[channel].invert ? -channels[channel].probe : channels[channel].probe;
 }
 
+const char *displayFormatName(DisplayFormat f)
+{
+    static const char *const names[DISPLAY_FORMAT_COUNT] = {"yt", "xy", "xyDots"};
+    return names[static_cast<int>(f)];
+}
+
+std::pair<int, int> ScopeSettings::xy_channels() const
+{
+    int found[2] = {-1, -1}, count = 0;
+    for (int ch = 0; ch < h6xx4::CHANNELS && count < 2; ch++)
+        if (channels[ch].enabled)
+            found[count++] = ch;
+    return count == 2 ? std::pair{found[0], found[1]} : std::pair{-1, -1};
+}
+
 std::vector<double> ScopeSettings::math_values(const h6xx4::Frame &frame) const
 {
     if (!math.enabled || frame.codes[math.source_a].empty() || frame.codes[math.source_b].empty())

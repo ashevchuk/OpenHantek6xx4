@@ -229,13 +229,14 @@ void MainWindow::reanalyseStoppedFrame()
     if (s.spectrum == now.spectrum && s.window_function == now.window_function
         && s.spectrum_db_per_div == now.spectrum_db_per_div && s.spectrum_hz_per_div == now.spectrum_hz_per_div
         && s.view_offset == now.view_offset && s.interpolation == now.interpolation && sameInversion(s, now)
-        && s.math == now.math && s.spectrum_zero_divs == now.spectrum_zero_divs)
+        && s.math == now.math && s.spectrum_zero_divs == now.spectrum_zero_divs && s.format == now.format)
         return;
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
         s.channels[ch].invert = now.channels[ch].invert;
     s.view_offset = now.view_offset;
     s.interpolation = now.interpolation;
     s.math = now.math;
+    s.format = now.format;
     s.spectrum = now.spectrum;
     s.spectrum_zero_divs = now.spectrum_zero_divs;
     s.window_function = now.window_function;
@@ -250,7 +251,7 @@ void MainWindow::reanalyseStoppedFrame()
 void MainWindow::showFrame(const std::shared_ptr<const Acquired> &a, bool measurementsNow)
 {
     shown_ = a;
-    scope_->showTraces(a->traces, a->spectrumTraces, a->mathTrace, a->cursorScales[processing::MARKERS]);
+    scope_->showTraces(a->traces, a->spectrumTraces, a->mathTrace, a->xyTrace, a->cursorScales[processing::MARKERS]);
     showRecord(*a);
     scope_->showLabels(a->settings, a->frame.sample_rate);
     cursors_->showScales(a->cursorScales);

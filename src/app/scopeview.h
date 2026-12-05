@@ -9,6 +9,7 @@
 
 #include "processing/cursors.h"
 #include "processing/mathchannel.h"
+#include "processing/scopesettings.h"
 #include "processing/traces.h"
 
 #include <QColor>
@@ -33,11 +34,14 @@ public:
     // is created.
     static void setDefaultSurfaceFormat();
 
-    // Voltage traces, spectrum traces (empty when a spectrum is not shown)
-    // and the math trace (empty when off).
+    // Voltage traces, spectrum traces (empty when a spectrum is not shown),
+    // the math trace (empty when off) and the X-Y trace (empty in Y-T).
     void showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces,
                     const std::array<processing::Trace, processing::TRACE_COUNT> &spectra,
-                    const processing::Trace &math);
+                    const processing::Trace &math, const processing::Trace &xy);
+    // In X-Y only the X-Y trace is drawn, in the colour of colorChannel,
+    // without cursors.
+    void setFormat(processing::DisplayFormat format, int colorChannel);
     // channel: 0..3, or processing::MATH_TRACE for the math channel (also
     // in setChannelVisible()).
     void setChannelColor(int channel, const QColor &color);
@@ -98,9 +102,13 @@ private:
 
     std::array<processing::Trace, processing::TRACE_COUNT> pendingTraces_; // the math trace last
     std::array<processing::Trace, processing::TRACE_COUNT> pendingSpectra_;
+    processing::Trace pendingXY_;
     bool tracesPending_ = false;
     std::array<ChannelBuffer, processing::TRACE_COUNT> channels_;
     std::array<ChannelBuffer, processing::TRACE_COUNT> spectra_;
+    ChannelBuffer xy_;
+    processing::DisplayFormat format_ = processing::DisplayFormat::YT;
+    int xyColorChannel_ = 0;
     ChannelBuffer reference_;
     processing::Trace pendingReference_;
     bool referencePending_ = false;

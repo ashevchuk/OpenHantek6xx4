@@ -61,8 +61,10 @@ ScopeView::~ScopeView()
             c.vao.destroy();
             c.buffer.destroy();
         }
-    reference_.vao.destroy();
-    reference_.buffer.destroy();
+    for (auto *c : {&reference_, &xy_}) {
+        c->vao.destroy();
+        c->buffer.destroy();
+    }
     for (auto &v : gridVao_)
         v.destroy();
     grid_.destroy();
@@ -82,6 +84,13 @@ void ScopeView::setDefaultSurfaceFormat()
 void ScopeView::setChannelColor(int channel, const QColor &color)
 {
     colors_[channel] = color;
+    update();
+}
+
+void ScopeView::setFormat(processing::DisplayFormat format, int colorChannel)
+{
+    format_ = format;
+    xyColorChannel_ = colorChannel;
     update();
 }
 
@@ -152,6 +161,9 @@ void ScopeView::initializeGL()
             c.buffer.setUsagePattern(QOpenGLBuffer::DynamicDraw);
             c.vao.create();
         }
+    xy_.buffer.create();
+    xy_.buffer.setUsagePattern(QOpenGLBuffer::DynamicDraw);
+    xy_.vao.create();
     reference_.buffer.create();
     reference_.buffer.setUsagePattern(QOpenGLBuffer::StaticDraw);
     reference_.vao.create();
@@ -206,13 +218,14 @@ void ScopeView::upload(ChannelBuffer &c, const processing::Trace &t)
 
 void ScopeView::showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces,
                            const std::array<processing::Trace, processing::TRACE_COUNT> &spectra,
-                           const processing::Trace &math)
+                           const processing::Trace &math, const processing::Trace &xy)
 {
     // Kept until the next paint, so that a view shown later (the zoomed
     // view on a stopped frame) still gets the frame.
     std::copy(traces.begin(), traces.end(), pendingTraces_.begin());
     pendingTraces_[processing::MATH_TRACE] = math;
     pendingSpectra_ = spectra;
+    pendingXY_ = xy;
     tracesPending_ = true;
     update();
 }
@@ -230,11 +243,22 @@ void ScopeView::paintGL()
             upload(channels_[t], pendingTraces_[t]);
             upload(spectra_[t], pendingSpectra_[t]);
         }
+        upload(xy_, pendingXY_);
         tracesPending_ = false;
     }
     if (referencePending_) {
         upload(reference_, pendingReference_);
         referencePending_ = false;
+    }
+    if (format_ != processing::DisplayFormat::YT) {
+        if (xy_.points) {
+            program_->setUniformValue(colorLocation_, colors_[xyColorChannel_]);
+            QOpenGLVertexArrayObject::Binder bind(&xy_.vao);
+            gl->glDrawArrays(format_ == processing::DisplayFormat::XYDots ? GL_POINTS : GL_LINE_STRIP, 0, xy_.points);
+        }
+        drawGrid();
+        program_->release();
+        return;
     }
     if (zoomed_)
         program_->setUniformValue(matrixLocation_, matrix_ * zoomMatrix());
@@ -353,8 +377,9 @@ QPointF ScopeView::toDivs(QPointF position) const
 
 bool ScopeView::mouseMovesSelected() const
 {
-    // In the zoomed view the markers set the zoom; they move only on the main screen.
-    if (zoomed_ && selectedCursor_ == processing::MARKERS)
+    // In the zoomed view the markers set the zoom; they move only on the main
+    // screen. X-Y shows no cursors.
+    if ((zoomed_ && selectedCursor_ == processing::MARKERS) || format_ != processing::DisplayFormat::YT)
         return false;
     return selectedCursor_ == processing::MARKERS || cursorVisible(selectedCursor_);
 }

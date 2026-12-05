@@ -214,7 +214,16 @@ HorizontalDock::HorizontalDock(SettingsModel *model, QWidget *parent)
     auto *layout = new QFormLayout;
     layout->addRow(tr("Timebase"), timebase_);
     layout->addRow(fixedRate_, sampleRate_);
-    layout->addRow(tr("Sample rate"), effectiveRate_);
+    format_ = new QComboBox;
+    format_->addItems({tr("Y-T"), tr("X-Y lines"), tr("X-Y dots")});
+    format_->setToolTip(tr("X-Y: the first two enabled channels, each with its V/div and position, drive x and y; "
+                           "the samples on screen in Y-T are drawn"));
+    auto *rateRow = new QHBoxLayout;
+    rateRow->addWidget(effectiveRate_);
+    rateRow->addStretch();
+    rateRow->addWidget(new QLabel(tr("Format")));
+    rateRow->addWidget(format_);
+    layout->addRow(tr("Sample rate"), rateRow);
     interpolation_ = new QComboBox;
     interpolation_->addItems({tr("Step"), tr("Linear"), tr("Sin(x)/x")});
     interpolation_->setToolTip(tr("How the trace joins the samples; sin(x)/x reconstructs the signal between "
@@ -256,6 +265,10 @@ HorizontalDock::HorizontalDock(SettingsModel *model, QWidget *parent)
     });
     connect(peakDetect_, &QCheckBox::toggled, this,
             [this](bool on) { model_->edit([&](ScopeSettings &s) { s.peak_detect = on; }); });
+    connect(format_, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (i >= 0)
+            model_->edit([&](ScopeSettings &s) { s.format = processing::DisplayFormat(i); });
+    });
     connect(interpolation_, &QComboBox::currentIndexChanged, this, [this](int i) {
         if (i >= 0)
             model_->edit([&](ScopeSettings &s) { s.interpolation = processing::Interpolation(i); });
@@ -271,7 +284,8 @@ HorizontalDock::HorizontalDock(SettingsModel *model, QWidget *parent)
 void HorizontalDock::updateFromModel()
 {
     const auto &s = model_->scope();
-    QSignalBlocker b1(timebase_), b2(fixedRate_), b3(sampleRate_), b4(recordLength_), b5(peakDetect_), b6(average_), b7(interpolation_);
+    QSignalBlocker b1(timebase_), b2(fixedRate_), b3(sampleRate_), b4(recordLength_), b5(peakDetect_), b6(average_), b7(interpolation_),
+        b8(format_);
     bool fixed = s.sample_rate > 0;
     timebase_->setCurrentIndex(s.timebase);
     timebase_->setEnabled(!fixed);
@@ -289,6 +303,7 @@ void HorizontalDock::updateFromModel()
     recordLength_->setEnabled(!d.roll);
     peakDetect_->setChecked(s.peak_detect);
     interpolation_->setCurrentIndex(int(s.interpolation));
+    format_->setCurrentIndex(int(s.format));
     int averageIndex = average_->findData(s.average);
     average_->setCurrentIndex(averageIndex < 0 ? 0 : averageIndex);
     average_->setEnabled(!s.roll());
