@@ -26,6 +26,7 @@ public:
 private:
     void updateFromModel();
     void updateColors();
+    void updateCursors();
 
     SettingsModel *model_;
     ScopeView *view_;

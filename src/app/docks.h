@@ -6,6 +6,7 @@
 #pragma once
 
 #include "processing/analysis.h"
+#include "processing/cursors.h"
 
 #include <h6xx4/protocol.h>
 
@@ -14,19 +15,26 @@
 #include <array>
 
 class ColorBox;
+class CursorDock;
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
 class QMainWindow;
+class QRadioButton;
 class QSpinBox;
 class QTableWidget;
 class MeasurementsDock;
 class SettingsModel;
 
-// Adds all docks to the window; new docks are registered here. Returns the
-// measurements dock, which is fed with every result.
-MeasurementsDock *addDocks(QMainWindow *window, SettingsModel *model);
+// The docks that are fed with every acquired frame.
+struct ResultDocks {
+    MeasurementsDock *measurements;
+    CursorDock *cursors;
+};
+
+// Adds all docks to the window; new docks are registered here.
+ResultDocks addDocks(QMainWindow *window, SettingsModel *model);
 
 class ChannelDock : public QDockWidget {
     Q_OBJECT
@@ -112,4 +120,29 @@ public:
 private:
     SettingsModel *model_;
     QTableWidget *table_;
+};
+
+class CursorDock : public QDockWidget {
+    Q_OBJECT
+
+public:
+    CursorDock(SettingsModel *model, QWidget *parent = nullptr);
+
+    // Scales of the frame on screen; the readouts follow them.
+    void showScales(const std::array<processing::CursorScale, h6xx4::CHANNELS> &scales);
+
+private:
+    void updateFromModel();
+    void updateColors();
+    void updateReadouts();
+
+    enum Readout { Dt, Frequency, Dv, T1, T2, V1, V2, Readouts };
+    struct Row {
+        QRadioButton *selected;
+        QComboBox *shape;
+        std::array<QLabel *, Readouts> readouts;
+    };
+    SettingsModel *model_;
+    std::array<Row, h6xx4::CHANNELS> rows_;
+    std::array<processing::CursorScale, h6xx4::CHANNELS> scales_;
 };

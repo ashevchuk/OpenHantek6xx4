@@ -65,10 +65,21 @@ ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent
     connect(triggerPositionSlider_, &LevelSlider::valueChanged, this, [this](int, double value) {
         model_->edit([&](processing::ScopeSettings &s) { s.trigger_position = int(std::lround(value * 100)); });
     });
+    connect(view_, &ScopeView::cursorMoved, model_, &SettingsModel::setCursor);
+    connect(model_, &SettingsModel::cursorsChanged, this, &ScopeWidget::updateCursors);
     connect(model_, &SettingsModel::changed, this, &ScopeWidget::updateFromModel);
     connect(model_, &SettingsModel::colorsChanged, this, &ScopeWidget::updateColors);
     updateColors();
     updateFromModel();
+    updateCursors();
+}
+
+void ScopeWidget::updateCursors()
+{
+    std::array<processing::Cursor, h6xx4::CHANNELS> cursors;
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
+        cursors[ch] = model_->cursor(ch);
+    view_->setCursors(cursors, model_->selectedCursor());
 }
 
 void ScopeWidget::showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces,

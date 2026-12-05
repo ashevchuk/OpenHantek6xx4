@@ -36,9 +36,24 @@ void SettingsModel::setColor(int channel, const QColor &color)
     emit colorsChanged();
 }
 
+void SettingsModel::setCursor(int channel, const processing::Cursor &cursor)
+{
+    cursors_[channel] = cursor;
+    emit cursorsChanged();
+}
+
+void SettingsModel::selectCursor(int channel)
+{
+    if (channel == selectedCursor_)
+        return;
+    selectedCursor_ = channel;
+    emit cursorsChanged();
+}
+
 void SettingsModel::load(QSettings &store)
 {
     scope_ = loadScopeSettings(store);
+    cursors_ = loadCursors(store);
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
         QColor c(store.value(QStringLiteral("view/color%1").arg(ch + 1)).toString());
         if (c.isValid())
@@ -46,11 +61,13 @@ void SettingsModel::load(QSettings &store)
     }
     emit changed();
     emit colorsChanged();
+    emit cursorsChanged();
 }
 
 void SettingsModel::save(QSettings &store) const
 {
     saveScopeSettings(store, scope_);
+    saveCursors(store, cursors_);
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
         store.setValue(QStringLiteral("view/color%1").arg(ch + 1), colors_[ch].name(QColor::HexRgb));
 }

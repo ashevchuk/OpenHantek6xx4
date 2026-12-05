@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "processing/cursors.h"
 #include "processing/scopesettings.h"
 
 #include <QColor>
@@ -30,14 +31,24 @@ public:
     QColor color(int channel) const { return colors_[channel]; }
     void setColor(int channel, const QColor &color);
 
+    // Cursors are view state: they do not change the acquisition.
+    const processing::Cursor &cursor(int channel) const { return cursors_[channel]; }
+    void setCursor(int channel, const processing::Cursor &cursor);
+    // The channel whose cursor the mouse moves.
+    int selectedCursor() const { return selectedCursor_; }
+    void selectCursor(int channel);
+
     void load(QSettings &store);
     void save(QSettings &store) const;
 
 signals:
     void changed();
     void colorsChanged();
+    void cursorsChanged();
 
 private:
     processing::ScopeSettings scope_;
     std::array<QColor, h6xx4::CHANNELS> colors_;
+    std::array<processing::Cursor, h6xx4::CHANNELS> cursors_;
+    int selectedCursor_ = 0;
 };

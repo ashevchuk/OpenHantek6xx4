@@ -28,7 +28,9 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *
     setWindowTitle("OpenHantek6xx4");
     scope_ = new ScopeWidget(model_, this);
     setCentralWidget(scope_);
-    measurements_ = addDocks(this, model_);
+    auto docks = addDocks(this, model_);
+    measurements_ = docks.measurements;
+    cursors_ = docks.cursors;
     measurementTimer_.start();
 
     auto *toolbar = addToolBar(tr("Acquisition"));
@@ -96,6 +98,7 @@ void MainWindow::showAcquired()
     if (!latest)
         return;
     scope_->showTraces(latest->traces, latest->spectrumTraces);
+    cursors_->showScales(latest->cursorScales);
     if (measurementTimer_.elapsed() >= MEASUREMENT_INTERVAL_MS) {
         measurementTimer_.restart();
         measurements_->showMeasurements(latest->measurements);

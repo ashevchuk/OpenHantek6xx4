@@ -3,12 +3,15 @@
 #include "scopeview.h"
 
 #include <QOpenGLContext>
+#include <QMouseEvent>
 #include <QOpenGLFunctions>
 #include <QPainter>
 #include <QPaintEvent>
 #include <QSurfaceFormat>
 #include <QVector2D>
 
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace {
@@ -22,6 +25,19 @@ const QColor AXES(0x7f, 0x7f, 0x7f);
 const QColor BORDER(0xff, 0xff, 0xff);
 const QColor GRID(0xc0, 0xc0, 0xc0);
 constexpr int SPECTRUM_DARKER = 150; // spectra in a darker shade of the channel colour
+constexpr int UNSELECTED_CURSOR_DARKER = 200;
+constexpr int CURSOR_VERTICES = 8;           // the most one cursor needs: a rectangle of lines
+constexpr double MARKER_SNAP = 1.0 / DIVS_SUB; // a press this close to a marker grabs it
+
+bool measuresTime(processing::CursorShape shape)
+{
+    return shape == processing::CursorShape::Time || shape == processing::CursorShape::Both;
+}
+
+bool measuresVoltage(processing::CursorShape shape)
+{
+    return shape == processing::CursorShape::Voltage || shape == processing::CursorShape::Both;
+}
 
 const char *VERTEX_SHADER = R"(
     #version 120
@@ -55,6 +71,8 @@ ScopeView::~ScopeView()
     for (auto &v : gridVao_)
         v.destroy();
     grid_.destroy();
+    cursorVao_.destroy();
+    cursorBuffer_.destroy();
     doneCurrent();
 }
 
@@ -77,6 +95,13 @@ void ScopeView::setChannelVisible(int channel, bool visible)
     if (visible_[channel] == visible)
         return;
     visible_[channel] = visible;
+    update();
+}
+
+void ScopeView::setCursors(const std::array<processing::Cursor, h6xx4::CHANNELS> &cursors, int selected)
+{
+    cursors_ = cursors;
+    selectedCursor_ = selected;
     update();
 }
 
@@ -125,6 +150,17 @@ void ScopeView::initializeGL()
             c.buffer.setUsagePattern(QOpenGLBuffer::DynamicDraw);
             c.vao.create();
         }
+    cursorBuffer_.create();
+    cursorBuffer_.setUsagePattern(QOpenGLBuffer::DynamicDraw);
+    cursorVao_.create();
+    {
+        QOpenGLVertexArrayObject::Binder bind(&cursorVao_);
+        cursorBuffer_.bind();
+        cursorBuffer_.allocate(int(h6xx4::CHANNELS * CURSOR_VERTICES * sizeof(QVector2D)));
+        program->enableAttributeArray(vertexLocation_);
+        program->setAttributeBuffer(vertexLocation_, GL_FLOAT, 0, 2, 0);
+    }
+    cursorBuffer_.release();
     program_ = std::move(program);
     generateGrid();
     initialized_ = true;
@@ -200,7 +236,125 @@ void ScopeView::paintGL()
         }
     }
     drawGrid();
+    drawCursors();
     program_->release();
+}
+
+// Time markers are vertical lines, voltage markers horizontal lines, and a
+// cursor measuring both is the rectangle between its markers.
+void ScopeView::drawCursors()
+{
+    const float w = DIVS_TIME / 2, h = DIVS_VOLTAGE / 2;
+    std::vector<QVector2D> va;
+    std::vector<std::pair<int, QColor>> ranges; // first vertex, colour
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        const auto &c = cursors_[ch];
+        if (c.shape == processing::CursorShape::Off || !visible_[ch])
+            continue;
+        ranges.emplace_back(int(va.size()), ch == selectedCursor_ ? colors_[ch] : colors_[ch].darker(UNSELECTED_CURSOR_DARKER));
+        float x0 = float(c.x[0]), x1 = float(c.x[1]), y0 = float(c.y[0]), y1 = float(c.y[1]);
+        switch (c.shape) {
+        case processing::CursorShape::Time:
+            va.insert(va.end(), {{x0, -h}, {x0, h}, {x1, -h}, {x1, h}});
+            break;
+        case processing::CursorShape::Voltage:
+            va.insert(va.end(), {{-w, y0}, {w, y0}, {-w, y1}, {w, y1}});
+            break;
+        case processing::CursorShape::Both:
+            va.insert(va.end(), {{x0, y0}, {x1, y0}, {x1, y0}, {x1, y1}, {x1, y1}, {x0, y1}, {x0, y1}, {x0, y0}});
+            break;
+        case processing::CursorShape::Off:
+            break;
+        }
+    }
+    if (va.empty())
+        return;
+    cursorBuffer_.bind();
+    cursorBuffer_.write(0, va.data(), int(va.size() * sizeof(QVector2D)));
+    cursorBuffer_.release();
+    auto *gl = context()->functions();
+    QOpenGLVertexArrayObject::Binder bind(&cursorVao_);
+    for (size_t i = 0; i < ranges.size(); i++) {
+        int end = i + 1 < ranges.size() ? ranges[i + 1].first : int(va.size());
+        program_->setUniformValue(colorLocation_, ranges[i].second);
+        gl->glDrawArrays(GL_LINES, ranges[i].first, end - ranges[i].first);
+    }
+}
+
+QPointF ScopeView::toDivs(QPointF position) const
+{
+    // The inverse of the projection set in resizeGL().
+    float wx = float(width()) / float(std::max(width() - 1, 1));
+    float wy = float(height()) / float(std::max(height() - 1, 1));
+    double x = (2 * position.x() / std::max(width(), 1) - 1) * DIVS_TIME / 2 * wx;
+    double y = (1 - 2 * position.y() / std::max(height(), 1)) * DIVS_VOLTAGE / 2 * wy;
+    return {std::clamp(x, -DIVS_TIME / 2.0, DIVS_TIME / 2.0), std::clamp(y, -DIVS_VOLTAGE / 2.0, DIVS_VOLTAGE / 2.0)};
+}
+
+void ScopeView::moveMarker(int marker, QPointF divs)
+{
+    auto &c = cursors_[selectedCursor_];
+    if (measuresTime(c.shape))
+        c.x[marker] = divs.x();
+    if (measuresVoltage(c.shape))
+        c.y[marker] = divs.y();
+    update();
+    emit cursorMoved(selectedCursor_, c);
+}
+
+// Marker grabbing and dragging as in OpenHantek6022's GlScope: a press near
+// a marker grabs it; dragging from elsewhere places both markers at the
+// press and drags the second one.
+void ScopeView::mousePressEvent(QMouseEvent *event)
+{
+    auto &c = cursors_[selectedCursor_];
+    selectedMarker_ = NO_MARKER;
+    if (event->button() != Qt::LeftButton || c.shape == processing::CursorShape::Off || !visible_[selectedCursor_])
+        return;
+    QPointF p = toDivs(event->position());
+    double dX0 = std::fabs(c.x[0] - p.x()), dX1 = std::fabs(c.x[1] - p.x());
+    double dY0 = std::fabs(c.y[0] - p.y()), dY1 = std::fabs(c.y[1] - p.y());
+    switch (c.shape) {
+    case processing::CursorShape::Both:
+        if (std::min(dX0, dX1) < MARKER_SNAP && std::min(dY0, dY1) < MARKER_SNAP) {
+            // The grabbed corner may pair the x of one marker with the y of the other.
+            if ((dX0 < dX1) != (dY0 < dY1))
+                std::swap(c.y[0], c.y[1]);
+            selectedMarker_ = dX0 < dX1 ? 0 : 1;
+        }
+        break;
+    case processing::CursorShape::Time:
+        if (std::min(dX0, dX1) < MARKER_SNAP)
+            selectedMarker_ = dX0 < dX1 ? 0 : 1;
+        break;
+    case processing::CursorShape::Voltage:
+        if (std::min(dY0, dY1) < MARKER_SNAP)
+            selectedMarker_ = dY0 < dY1 ? 0 : 1;
+        break;
+    case processing::CursorShape::Off:
+        break;
+    }
+    if (selectedMarker_ != NO_MARKER)
+        moveMarker(selectedMarker_, p);
+}
+
+void ScopeView::mouseMoveEvent(QMouseEvent *event)
+{
+    const auto &c = cursors_[selectedCursor_];
+    if (!(event->buttons() & Qt::LeftButton) || c.shape == processing::CursorShape::Off || !visible_[selectedCursor_])
+        return;
+    QPointF p = toDivs(event->position());
+    if (selectedMarker_ == NO_MARKER) {
+        moveMarker(0, p);
+        selectedMarker_ = 1;
+    }
+    moveMarker(selectedMarker_, p);
+}
+
+void ScopeView::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton)
+        selectedMarker_ = NO_MARKER;
 }
 
 // The static grid: dotted division lines, axes with sub-division ticks and

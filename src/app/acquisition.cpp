@@ -119,10 +119,12 @@ void Acquisition::publish(h6xx4::Frame frame)
     a->window = settings_.window(frame.sample_rate);
     a->traces = processing::traces(frame, a->window);
     a->measurements = analyzer_.analyze(frame, settings_.analysis_input(frame.sample_rate));
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
         if (settings_.spectrum[ch])
             a->spectrumTraces[ch] = processing::spectrumTrace(a->measurements[ch], settings_.spectrum_db_per_div,
                                                                   settings_.spectrum_hz_per_div);
+        a->cursorScales[ch] = processing::cursorScale(frame, a->window, ch, settings_.channels[ch].probe);
+    }
     a->frame = std::move(frame);
     {
         QMutexLocker lock(&latestLock_);

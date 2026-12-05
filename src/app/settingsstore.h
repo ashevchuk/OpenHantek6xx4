@@ -6,9 +6,16 @@
 
 #pragma once
 
+#include "processing/cursors.h"
 #include "processing/scopesettings.h"
+
+#include <array>
 
 class QSettings;
 
 processing::ScopeSettings loadScopeSettings(QSettings &store);
 void saveScopeSettings(QSettings &store, const processing::ScopeSettings &s);
+
+using Cursors = std::array<processing::Cursor, h6xx4::CHANNELS>;
+Cursors loadCursors(QSettings &store);
+void saveCursors(QSettings &store, const Cursors &cursors);

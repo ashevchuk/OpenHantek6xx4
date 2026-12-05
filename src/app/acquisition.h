@@ -8,6 +8,7 @@
 #pragma once
 
 #include "processing/analysis.h"
+#include "processing/cursors.h"
 #include "processing/scopesettings.h"
 #include "processing/traces.h"
 
@@ -27,6 +28,7 @@ struct Acquired {
     std::array<processing::Trace, h6xx4::CHANNELS> traces;
     std::array<processing::Measurements, h6xx4::CHANNELS> measurements;
     std::array<processing::Trace, h6xx4::CHANNELS> spectrumTraces; // empty unless shown
+    std::array<processing::CursorScale, h6xx4::CHANNELS> cursorScales;
 };
 
 class Acquisition : public QThread {

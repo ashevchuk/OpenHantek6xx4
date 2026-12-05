@@ -6,6 +6,7 @@
 #include <QMainWindow>
 
 class Acquisition;
+class CursorDock;
 class MeasurementsDock;
 class QAction;
 class QLabel;
@@ -28,6 +29,7 @@ private:
     SettingsModel *model_;
     ScopeWidget *scope_;
     MeasurementsDock *measurements_;
+    CursorDock *cursors_;
     QElapsedTimer measurementTimer_;
     QAction *runAction_;
     QLabel *deviceLabel_;

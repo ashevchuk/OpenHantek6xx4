@@ -114,3 +114,39 @@ void saveScopeSettings(QSettings &store, const processing::ScopeSettings &s)
     store.setValue("window", processing::windowFunctionName(s.window_function));
     store.endGroup();
 }
+
+Cursors loadCursors(QSettings &store)
+{
+    Cursors cursors;
+    if (store.value("version").toInt() != FORMAT_VERSION)
+        return cursors;
+    const double halfWidth = processing::DIVS_TIME / 2, halfHeight = processing::DIVS_VOLTAGE / 2;
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        auto &c = cursors[ch];
+        store.beginGroup(QStringLiteral("cursor%1").arg(ch + 1));
+        QString shape = store.value("shape").toString();
+        for (int i = 0; i < processing::CURSOR_SHAPE_COUNT; i++)
+            if (shape == processing::cursorShapeName(processing::CursorShape(i)))
+                c.shape = processing::CursorShape(i);
+        for (int i = 0; i < 2; i++) {
+            c.x[i] = std::clamp(store.value(QStringLiteral("x%1").arg(i + 1), c.x[i]).toDouble(), -halfWidth, halfWidth);
+            c.y[i] = std::clamp(store.value(QStringLiteral("y%1").arg(i + 1), c.y[i]).toDouble(), -halfHeight, halfHeight);
+        }
+        store.endGroup();
+    }
+    return cursors;
+}
+
+void saveCursors(QSettings &store, const Cursors &cursors)
+{
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        const auto &c = cursors[ch];
+        store.beginGroup(QStringLiteral("cursor%1").arg(ch + 1));
+        store.setValue("shape", processing::cursorShapeName(c.shape));
+        for (int i = 0; i < 2; i++) {
+            store.setValue(QStringLiteral("x%1").arg(i + 1), c.x[i]);
+            store.setValue(QStringLiteral("y%1").arg(i + 1), c.y[i]);
+        }
+        store.endGroup();
+    }
+}

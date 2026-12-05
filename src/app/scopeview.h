@@ -2,10 +2,11 @@
 //
 // OpenGL scope screen. Derived from OpenHantek6022 (openhantek/src/glscope.cpp,
 // glscopegraph.cpp): shader setup, grid and trace drawing, for four channels
-// and traces given in screen divisions.
+// and traces given in screen divisions; cursor drawing and dragging.
 
 #pragma once
 
+#include "processing/cursors.h"
 #include "processing/traces.h"
 
 #include <QColor>
@@ -36,16 +37,29 @@ public:
     // Hides a channel's trace until it is enabled again, without waiting for
     // the next frame.
     void setChannelVisible(int channel, bool visible);
+    // The selected channel's cursor follows the mouse.
+    void setCursors(const std::array<processing::Cursor, h6xx4::CHANNELS> &cursors, int selected);
+
+signals:
+    void cursorMoved(int channel, const processing::Cursor &cursor);
 
 protected:
     void initializeGL() override;
     void paintGL() override;
     void resizeGL(int width, int height) override;
     void paintEvent(QPaintEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
 
 private:
     void generateGrid();
     void drawGrid();
+    void drawCursors();
+    // Widget position to screen divisions.
+    QPointF toDivs(QPointF position) const;
+    // Moves a marker of the selected cursor, in the directions its shape measures.
+    void moveMarker(int marker, QPointF divs);
 
     struct ChannelBuffer {
         QOpenGLBuffer buffer{QOpenGLBuffer::VertexBuffer};
@@ -72,4 +86,11 @@ private:
     std::array<ChannelBuffer, h6xx4::CHANNELS> spectra_;
     std::array<QColor, h6xx4::CHANNELS> colors_;
     std::array<bool, h6xx4::CHANNELS> visible_{true, true, true, true};
+
+    static constexpr int NO_MARKER = -1;
+    std::array<processing::Cursor, h6xx4::CHANNELS> cursors_;
+    int selectedCursor_ = 0;
+    int selectedMarker_ = NO_MARKER;
+    QOpenGLBuffer cursorBuffer_{QOpenGLBuffer::VertexBuffer};
+    QOpenGLVertexArrayObject cursorVao_;
 };

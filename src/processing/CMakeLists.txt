@@ -1,5 +1,6 @@
 add_library(processing STATIC
     analysis.cpp
+    cursors.cpp
     scopesettings.cpp
     traces.cpp
 )

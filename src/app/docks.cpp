@@ -9,6 +9,7 @@
 #include <h6xx4/description.h>
 #include <h6xx4/names.h>
 
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -17,6 +18,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMainWindow>
+#include <QRadioButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QHeaderView>
@@ -33,6 +35,7 @@ namespace {
 
 const auto &DEVICE = h6xx4::HANTEK_6254BD;
 constexpr double DEFAULT_FIXED_RATE = 1e6; // offered when a fixed rate is first enabled
+constexpr int READOUT_SPACING = 12; // pixels between cursor readout columns
 
 double vdivVolts(int index)
 {
@@ -57,7 +60,7 @@ void setItemEnabled(QComboBox *box, int index, bool enabled)
 
 } // namespace
 
-MeasurementsDock *addDocks(QMainWindow *window, SettingsModel *model)
+ResultDocks addDocks(QMainWindow *window, SettingsModel *model)
 {
     window->addDockWidget(Qt::RightDockWidgetArea, new ChannelDock(model, window));
     window->addDockWidget(Qt::RightDockWidgetArea, new HorizontalDock(model, window));
@@ -72,8 +75,12 @@ MeasurementsDock *addDocks(QMainWindow *window, SettingsModel *model)
     // The right column keeps its full height; measurements go below the screen.
     window->setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
     auto *measurements = new MeasurementsDock(model, window);
+    auto *cursors = new CursorDock(model, window);
     window->addDockWidget(Qt::BottomDockWidgetArea, measurements);
-    return measurements;
+    window->addDockWidget(Qt::BottomDockWidgetArea, cursors);
+    window->tabifyDockWidget(measurements, cursors);
+    measurements->raise();
+    return {measurements, cursors};
 }
 
 ChannelDock::ChannelDock(SettingsModel *model, QWidget *parent)
@@ -436,5 +443,117 @@ void MeasurementsDock::showMeasurements(const std::array<processing::Measurement
         for (int c = 0; c < Columns; c++)
             table_->item(ch, c)->setText(text[c]);
         table_->item(ch, Channel)->setForeground(model_->color(ch));
+    }
+}
+
+CursorDock::CursorDock(SettingsModel *model, QWidget *parent) : QDockWidget(tr("Cursors"), parent), model_(model)
+{
+    setObjectName("cursorDock");
+    auto *layout = new QGridLayout;
+    const QString headers[] = {tr("Mouse"), tr("Cursor"), tr("Δt"), tr("1/Δt"), tr("ΔV"),
+                               tr("t1"),    tr("t2"),     tr("V1"), tr("V2")};
+    int col = 0;
+    for (const auto &h : headers) {
+        auto *label = new QLabel(h);
+        label->setAlignment(col < 2 ? Qt::AlignLeft : Qt::AlignRight);
+        layout->addWidget(label, 0, col++);
+    }
+    auto *group = new QButtonGroup(this);
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        Row &r = rows_[ch];
+        r.selected = new QRadioButton(tr("CH%1").arg(ch + 1));
+        r.selected->setToolTip(tr("Drag this channel's cursor with the mouse on the screen"));
+        group->addButton(r.selected, ch);
+        r.shape = new QComboBox;
+        r.shape->addItems({tr("Off"), tr("Time"), tr("Voltage"), tr("Time and voltage")});
+        r.shape->setToolTip(tr("Markers: vertical lines for time, horizontal lines for voltage"));
+        layout->addWidget(r.selected, ch + 1, 0);
+        layout->addWidget(r.shape, ch + 1, 1);
+        for (int i = 0; i < Readouts; i++) {
+            r.readouts[i] = new QLabel;
+            r.readouts[i]->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            r.readouts[i]->setMinimumWidth(r.readouts[i]->fontMetrics().horizontalAdvance("-888.88 mV"));
+            layout->addWidget(r.readouts[i], ch + 1, 2 + i);
+        }
+        connect(r.selected, &QRadioButton::toggled, this, [this, ch](bool on) {
+            if (on)
+                model_->selectCursor(ch);
+        });
+        connect(r.shape, &QComboBox::currentIndexChanged, this, [this, ch](int i) {
+            if (i < 0)
+                return;
+            auto c = model_->cursor(ch);
+            c.shape = processing::CursorShape(i);
+            model_->setCursor(ch, c);
+            if (c.shape != processing::CursorShape::Off)
+                model_->selectCursor(ch);
+        });
+    }
+    layout->setHorizontalSpacing(READOUT_SPACING);
+    layout->setRowStretch(h6xx4::CHANNELS + 1, 1);
+    layout->setColumnStretch(Readouts + 2, 1);
+    dockBody(this, layout);
+    connect(model_, &SettingsModel::changed, this, &CursorDock::updateFromModel);
+    connect(model_, &SettingsModel::cursorsChanged, this, &CursorDock::updateFromModel);
+    connect(model_, &SettingsModel::colorsChanged, this, &CursorDock::updateColors);
+    updateColors();
+    updateFromModel();
+}
+
+void CursorDock::showScales(const std::array<processing::CursorScale, h6xx4::CHANNELS> &scales)
+{
+    scales_ = scales;
+    updateReadouts();
+}
+
+void CursorDock::updateColors()
+{
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        QPalette p = rows_[ch].selected->palette();
+        p.setColor(QPalette::WindowText, model_->color(ch));
+        p.setColor(QPalette::ButtonText, model_->color(ch));
+        rows_[ch].selected->setPalette(p);
+    }
+}
+
+void CursorDock::updateFromModel()
+{
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        Row &r = rows_[ch];
+        QSignalBlocker b1(r.selected), b2(r.shape);
+        bool enabled = model_->scope().channels[ch].enabled;
+        r.selected->setEnabled(enabled);
+        r.shape->setEnabled(enabled);
+        r.selected->setChecked(ch == model_->selectedCursor());
+        r.shape->setCurrentIndex(int(model_->cursor(ch).shape));
+    }
+    updateReadouts();
+}
+
+void CursorDock::updateReadouts()
+{
+    using processing::CursorShape;
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        Row &r = rows_[ch];
+        const auto &c = model_->cursor(ch);
+        QString text[Readouts];
+        if (scales_[ch].valid && model_->scope().channels[ch].enabled) {
+            auto m = processing::cursorReadout(c, scales_[ch]);
+            auto seconds = [](double v) { return siFormat(v, "s", 4); };
+            auto volts = [](double v) { return siFormat(v, "V", 4); };
+            if (c.shape == CursorShape::Time || c.shape == CursorShape::Both) {
+                text[Dt] = seconds(m.dt);
+                text[Frequency] = m.frequency > 0 ? siFormat(m.frequency, "Hz", 5) : QStringLiteral("–");
+                text[T1] = seconds(m.t[0]);
+                text[T2] = seconds(m.t[1]);
+            }
+            if (c.shape == CursorShape::Voltage || c.shape == CursorShape::Both) {
+                text[Dv] = volts(m.dv);
+                text[V1] = volts(m.v[0]);
+                text[V2] = volts(m.v[1]);
+            }
+        }
+        for (int i = 0; i < Readouts; i++)
+            r.readouts[i]->setText(text[i]);
     }
 }
