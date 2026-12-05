@@ -196,9 +196,10 @@ void MainWindow::reanalyseStoppedFrame()
     auto s = shown_->settings;
     if (s.spectrum == now.spectrum && s.window_function == now.window_function
         && s.spectrum_db_per_div == now.spectrum_db_per_div && s.spectrum_hz_per_div == now.spectrum_hz_per_div
-        && s.view_offset == now.view_offset)
+        && s.view_offset == now.view_offset && s.interpolation == now.interpolation)
         return;
     s.view_offset = now.view_offset;
+    s.interpolation = now.interpolation;
     s.spectrum = now.spectrum;
     s.window_function = now.window_function;
     s.spectrum_db_per_div = now.spectrum_db_per_div;

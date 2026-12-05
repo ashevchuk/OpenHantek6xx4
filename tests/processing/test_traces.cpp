@@ -104,6 +104,42 @@ int main()
         check(near(rlo, 0) && near(rhi, 0), "a record shorter than the screen cannot move");
     }
 
+    // Interpolation. A sine of 100 codes amplitude, 4 samples per period, at
+    // 2 samples per division (trigger in the middle of 4096 samples).
+    {
+        constexpr double PI = 3.14159265358979323846;
+        h6xx4::Frame g;
+        g.settings.depth = 4096;
+        g.settings.trigger_position = 50;
+        g.codes[0].resize(4096);
+        auto value = [&](double k) { return 128 + 100 * std::sin(2 * PI * k / 4 + 0.3); };
+        for (int k = 0; k < 4096; k++)
+            g.codes[0][k] = uint8_t(std::lround(value(k)));
+        ScreenWindow w{2, 0.5, false};
+        auto linear = traces(g, w, Interpolation::Linear)[0];
+        auto sinc = traces(g, w, Interpolation::Sinc)[0];
+        auto step = traces(g, w, Interpolation::Step)[0];
+        check(sinc.size() > 20 * linear.size(), "sinc adds points between sparse samples");
+        double worst = 0;
+        for (size_t i = 0; i + 1 < sinc.size(); i += 2) {
+            double k = 2048 + sinc[i] * 2; // sample position of this x
+            double code = sinc[i + 1] * h6xx4::CODES_PER_DIV + h6xx4::SCREEN_CENTER_CODE;
+            worst = std::max(worst, std::fabs(code - value(k)));
+        }
+        check(worst < 3, "sinc follows the sine between samples: worst " + std::to_string(worst) + " codes");
+        check(step.size() == 2 * linear.size() - 2, "step holds each sample until the next");
+        bool held = true;
+        for (size_t i = 0; i + 3 < step.size(); i += 4)
+            held = held && step[i + 1] == step[i + 3] && step[i + 2] == step[i + 4 < step.size() ? i + 4 : i + 2];
+        check(held, "step: flat to the next sample's x");
+
+        ScreenWindow dense{250, 0.5, false};
+        check(traces(g, dense, Interpolation::Sinc)[0] == traces(g, dense, Interpolation::Linear)[0],
+              "dense samples are joined with lines");
+        g.settings.peak_detect = true;
+        check(traces(g, w, Interpolation::Sinc)[0] == linear, "no sinc on peak detect pairs");
+    }
+
     std::printf("trace tests: %d failures\n", failures);
     return failures ? 1 : 0;
 }

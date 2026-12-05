@@ -77,6 +77,7 @@ private:
     QComboBox *recordLength_;
     QCheckBox *peakDetect_;
     QComboBox *average_;
+    QComboBox *interpolation_;
 };
 
 class TriggerDock : public QDockWidget {

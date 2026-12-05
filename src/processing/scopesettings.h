@@ -34,6 +34,7 @@ struct ScopeSettings {
     double view_offset = 0; // divisions the view is moved within the record; display only
     bool peak_detect = false;
     int average = 1; // frames averaged; 1 is off (display only, not in roll mode)
+    Interpolation interpolation = Interpolation::Sinc; // display only
     int trigger_source = 0;
     bool trigger_falling = false;
     TriggerType trigger_type = TriggerType::Edge;

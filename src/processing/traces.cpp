@@ -49,8 +49,44 @@ std::pair<long, long> screenRange(const h6xx4::Frame &frame, int channel, const 
     return {first, last};
 }
 
-std::array<Trace, h6xx4::CHANNELS> traces(const h6xx4::Frame &frame, const ScreenWindow &window)
+const char *interpolationName(Interpolation i)
 {
+    static const char *const names[INTERPOLATION_COUNT] = {"step", "linear", "sinc"};
+    return names[static_cast<int>(i)];
+}
+
+namespace {
+
+constexpr int LANCZOS_A = 8; // lobes of the window on each side
+
+double lanczos(double x)
+{
+    if (x == 0)
+        return 1;
+    if (std::fabs(x) >= LANCZOS_A)
+        return 0;
+    constexpr double PI = 3.14159265358979323846;
+    double px = PI * x;
+    return LANCZOS_A * std::sin(px) * std::sin(px / LANCZOS_A) / (px * px);
+}
+
+// Screen y of a code.
+float screenY(double code)
+{
+    return float((code - h6xx4::SCREEN_CENTER_CODE) / h6xx4::CODES_PER_DIV);
+}
+
+} // namespace
+
+std::array<Trace, h6xx4::CHANNELS> traces(const h6xx4::Frame &frame, const ScreenWindow &window,
+                                          Interpolation interpolation)
+{
+    // Pairs of maxima and minima are no samples of a signal to reconstruct.
+    if (interpolation == Interpolation::Sinc && frame.settings.peak_detect)
+        interpolation = Interpolation::Linear;
+    const int steps = interpolation == Interpolation::Sinc && window.samples_per_div < SINC_POINTS_PER_DIV
+                          ? int(std::ceil(SINC_POINTS_PER_DIV / window.samples_per_div))
+                          : 1;
     std::array<Trace, h6xx4::CHANNELS> out;
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
         const auto &codes = frame.codes[ch];
@@ -62,10 +98,40 @@ std::array<Trace, h6xx4::CHANNELS> traces(const h6xx4::Frame &frame, const Scree
         if (first > last)
             continue;
         Trace &t = out[ch];
-        t.reserve(2 * static_cast<size_t>(last - first + 1));
-        for (long i = first; i <= last; i++) {
-            t.push_back(static_cast<float>(x0 + i * dx));
-            t.push_back((codes[i] - h6xx4::SCREEN_CENTER_CODE) / h6xx4::CODES_PER_DIV);
+        const long n = static_cast<long>(codes.size());
+        auto point = [&](double x, float y) {
+            t.push_back(static_cast<float>(x));
+            t.push_back(y);
+        };
+        if (interpolation == Interpolation::Step) {
+            t.reserve(4 * static_cast<size_t>(last - first + 1));
+            for (long i = first; i <= last; i++) {
+                point(x0 + i * dx, screenY(codes[i]));
+                if (i < last)
+                    point(x0 + (i + 1) * dx, screenY(codes[i]));
+            }
+        } else if (steps > 1) {
+            t.reserve(2 * static_cast<size_t>((last - first) * steps + 1));
+            for (long i = first; i <= last; i++) {
+                for (int k = 0; k < (i < last ? steps : 1); k++) {
+                    double pos = i + double(k) / steps;
+                    double y = codes[i];
+                    if (k > 0) {
+                        double sum = 0, weights = 0;
+                        for (long j = std::max(0L, i - LANCZOS_A + 1); j <= std::min(n - 1, i + LANCZOS_A); j++) {
+                            double w = lanczos(pos - j);
+                            sum += w * codes[j];
+                            weights += w;
+                        }
+                        y = sum / weights; // normalised, so that the record ends do not sag
+                    }
+                    point(x0 + pos * dx, screenY(y));
+                }
+            }
+        } else {
+            t.reserve(2 * static_cast<size_t>(last - first + 1));
+            for (long i = first; i <= last; i++)
+                point(x0 + i * dx, screenY(codes[i]));
         }
     }
     return out;

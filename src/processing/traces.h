@@ -34,7 +34,17 @@ struct ScreenWindow {
 // each edge so that lines reach the border.
 using Trace = std::vector<float>;
 
-std::array<Trace, h6xx4::CHANNELS> traces(const h6xx4::Frame &frame, const ScreenWindow &window);
+// How the trace joins the samples. Sinc reconstructs the band-limited
+// signal between samples (Lanczos-windowed sin(x)/x) where there are fewer
+// than SINC_POINTS_PER_DIV samples per division, and joins them with lines
+// otherwise.
+enum class Interpolation { Step, Linear, Sinc };
+constexpr int INTERPOLATION_COUNT = 3;
+const char *interpolationName(Interpolation i);
+constexpr double SINC_POINTS_PER_DIV = 100;
+
+std::array<Trace, h6xx4::CHANNELS> traces(const h6xx4::Frame &frame, const ScreenWindow &window,
+                                          Interpolation interpolation = Interpolation::Linear);
 
 // First and last sample index of a channel that traces() draws: the samples
 // on screen plus one beyond each edge. first > last when none is on screen.

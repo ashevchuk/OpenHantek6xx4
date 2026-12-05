@@ -204,7 +204,16 @@ HorizontalDock::HorizontalDock(SettingsModel *model, QWidget *parent)
     layout->addRow(tr("Timebase"), timebase_);
     layout->addRow(fixedRate_, sampleRate_);
     layout->addRow(tr("Sample rate"), effectiveRate_);
-    layout->addRow(tr("Record length"), recordLength_);
+    interpolation_ = new QComboBox;
+    interpolation_->addItems({tr("Step"), tr("Linear"), tr("Sin(x)/x")});
+    interpolation_->setToolTip(tr("How the trace joins the samples; sin(x)/x reconstructs the signal between "
+                                  "sparse samples (fewer than 100 per division)"));
+    auto *recordRow = new QHBoxLayout;
+    recordRow->addWidget(recordLength_);
+    recordRow->addStretch();
+    recordRow->addWidget(new QLabel(tr("Lines")));
+    recordRow->addWidget(interpolation_);
+    layout->addRow(tr("Record length"), recordRow);
     average_ = new QComboBox;
     average_->addItem(tr("Off"), 1);
     for (int n : {2, 4, 8, 16, 32, 64, 128})
@@ -236,6 +245,10 @@ HorizontalDock::HorizontalDock(SettingsModel *model, QWidget *parent)
     });
     connect(peakDetect_, &QCheckBox::toggled, this,
             [this](bool on) { model_->edit([&](ScopeSettings &s) { s.peak_detect = on; }); });
+    connect(interpolation_, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (i >= 0)
+            model_->edit([&](ScopeSettings &s) { s.interpolation = processing::Interpolation(i); });
+    });
     connect(average_, &QComboBox::currentIndexChanged, this, [this](int i) {
         if (i >= 0)
             model_->edit([&](ScopeSettings &s) { s.average = average_->itemData(i).toInt(); });
@@ -247,7 +260,7 @@ HorizontalDock::HorizontalDock(SettingsModel *model, QWidget *parent)
 void HorizontalDock::updateFromModel()
 {
     const auto &s = model_->scope();
-    QSignalBlocker b1(timebase_), b2(fixedRate_), b3(sampleRate_), b4(recordLength_), b5(peakDetect_), b6(average_);
+    QSignalBlocker b1(timebase_), b2(fixedRate_), b3(sampleRate_), b4(recordLength_), b5(peakDetect_), b6(average_), b7(interpolation_);
     bool fixed = s.sample_rate > 0;
     timebase_->setCurrentIndex(s.timebase);
     timebase_->setEnabled(!fixed);
@@ -264,6 +277,7 @@ void HorizontalDock::updateFromModel()
     recordLength_->setCurrentIndex(recordLength_->findData(d.depth));
     recordLength_->setEnabled(!d.roll);
     peakDetect_->setChecked(s.peak_detect);
+    interpolation_->setCurrentIndex(int(s.interpolation));
     int averageIndex = average_->findData(s.average);
     average_->setCurrentIndex(averageIndex < 0 ? 0 : averageIndex);
     average_->setEnabled(!s.roll());

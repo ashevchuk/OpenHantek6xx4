@@ -181,7 +181,7 @@ std::shared_ptr<Acquired> analyse(h6xx4::Frame frame, const processing::ScopeSet
     auto a = std::make_shared<Acquired>();
     a->settings = settings;
     a->window = settings.window(frame.sample_rate);
-    a->traces = processing::traces(frame, a->window);
+    a->traces = processing::traces(frame, a->window, settings.interpolation);
     auto in = settings.analysis_input(frame.sample_rate);
     a->measurements = analyzer.analyze(frame, in);
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
