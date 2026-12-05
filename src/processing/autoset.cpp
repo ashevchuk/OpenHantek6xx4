@@ -283,6 +283,7 @@ void Autoset::finish(AutosetOutcome outcome, int timebase)
     if (outcome == AutosetOutcome::Done) {
         result_.timebase = timebase;
         result_.sample_rate = 0;
+        result_.view_offset = 0;
     }
 }
 

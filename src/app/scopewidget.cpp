@@ -6,6 +6,7 @@
 #include "scopeview.h"
 #include "settingsmodel.h"
 #include "widgets/levelslider.h"
+#include "widgets/overviewbar.h"
 
 #include <QGridLayout>
 #include <QLabel>
@@ -24,13 +25,14 @@ const QColor MARKERS_COLOR(0xe0, 0xe0, 0xe0);
 
 // Grid rows: the trigger position slider, the main screen with the
 // sliders around it, the marker slider, the zoom label and the zoomed view.
-enum Row { TriggerPositionRow, TopMarginRow, ScreenRow, MarkerRow, MarkerRowEnd, ZoomLabelRow, ZoomRow };
+enum Row { OverviewRow, TriggerPositionRow, TopMarginRow, ScreenRow, MarkerRow, MarkerRowEnd, ZoomLabelRow, ZoomRow };
 
 } // namespace
 
 ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent), model_(model)
 {
     view_ = new ScopeView(false, this);
+    overview_ = new OverviewBar(this);
     zoomView_ = new ScopeView(true, this);
     zoomLabel_ = new QLabel(this);
 
@@ -69,6 +71,7 @@ ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent
     layout->setSpacing(0);
     layout->setColumnMinimumWidth(1, triggerPositionSlider_->preMargin());
     layout->setColumnMinimumWidth(3, triggerPositionSlider_->postMargin());
+    layout->addWidget(overview_, OverviewRow, 2);
     layout->addWidget(triggerPositionSlider_, TriggerPositionRow, 1, 2, 3, Qt::AlignBottom);
     layout->setRowMinimumHeight(TopMarginRow, zeroSlider_->preMargin());
     layout->addWidget(zeroSlider_, TopMarginRow, 0, 3, 2, Qt::AlignRight);
@@ -98,6 +101,9 @@ ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent
     for (auto *v : {view_, zoomView_})
         connect(v, &ScopeView::cursorMoved, model_, &SettingsModel::setCursor);
     connect(model_, &SettingsModel::zoomChanged, this, &ScopeWidget::updateZoom);
+    connect(overview_, &OverviewBar::offsetRequested, this, [this](double offset) {
+        model_->edit([&](processing::ScopeSettings &s) { s.view_offset = offset; });
+    });
     connect(model_, &SettingsModel::cursorsChanged, this, &ScopeWidget::updateCursors);
     connect(model_, &SettingsModel::changed, this, &ScopeWidget::updateFromModel);
     connect(model_, &SettingsModel::colorsChanged, this, &ScopeWidget::updateColors);
@@ -144,8 +150,14 @@ void ScopeWidget::showTraces(const std::array<processing::Trace, h6xx4::CHANNELS
     updateZoomLabel();
 }
 
+void ScopeWidget::showRecord(const processing::RecordExtent &extent, double triggerX)
+{
+    overview_->setRecord(extent, triggerX);
+}
+
 void ScopeWidget::updateColors()
 {
+    overview_->setColor(model_->color(model_->scope().trigger_source));
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
         QColor c = model_->color(ch);
         view_->setChannelColor(ch, c);
@@ -170,5 +182,7 @@ void ScopeWidget::updateFromModel()
     }
     triggerLevelSlider_->setValue(s.trigger_source, s.trigger_divs());
     triggerPositionSlider_->setValue(0, s.trigger_position / 100.0);
+    overview_->setOffset(s.view_offset);
+    overview_->setVisible(!s.roll());
     triggerPositionSlider_->setColor(0, model_->color(s.trigger_source));
 }

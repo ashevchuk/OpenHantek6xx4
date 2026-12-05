@@ -61,11 +61,24 @@ h6xx4::Settings ScopeSettings::to_device() const
     return s;
 }
 
+bool ScopeSettings::sameDeviceSettings(const ScopeSettings &other) const
+{
+    const auto a = to_device(), b = other.to_device();
+    return a.mask == b.mask && a.vdiv == b.vdiv && a.coupling == b.coupling && a.level == b.level
+           && a.timebase == b.timebase && a.auto_sweep == b.auto_sweep && a.slope == b.slope
+           && a.trigger_source == b.trigger_source && a.trigger_level == b.trigger_level
+           && a.trigger_position == b.trigger_position && a.depth == b.depth && a.roll == b.roll
+           && a.peak_detect == b.peak_detect && a.bandwidth_limit == b.bandwidth_limit && a.divider == b.divider
+           && a.pulse_width_ns == b.pulse_width_ns && a.pulse_condition == b.pulse_condition
+           && a.pulse_positive == b.pulse_positive && sweep == other.sweep;
+}
+
 ScreenWindow ScopeSettings::window(double capture_rate) const
 {
     ScreenWindow w;
     w.roll = roll();
     w.trigger_fraction = std::clamp(trigger_position, 0, 100) / 100.0;
+    w.offset_divs = w.roll ? 0 : view_offset;
     if (sample_rate > 0)
         w.samples_per_div = to_device().depth / DIVS_TIME;
     else

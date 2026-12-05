@@ -13,6 +13,7 @@
 #include <QWidget>
 
 class LevelSlider;
+class OverviewBar;
 class QGridLayout;
 class QLabel;
 class ScopeView;
@@ -28,6 +29,8 @@ public:
     void showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces,
                     const std::array<processing::Trace, h6xx4::CHANNELS> &spectra,
                     const processing::CursorScale &timeScale);
+    // The record of the frame on screen, for the overview above the screen.
+    void showRecord(const processing::RecordExtent &extent, double triggerX);
 
 private:
     void updateFromModel();
@@ -46,4 +49,5 @@ private:
     LevelSlider *triggerLevelSlider_;
     LevelSlider *triggerPositionSlider_;
     LevelSlider *markerSlider_;
+    OverviewBar *overview_;
 };

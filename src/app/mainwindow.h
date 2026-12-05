@@ -32,6 +32,7 @@ private:
     void showFrame(const std::shared_ptr<const Acquired> &a, bool measurementsNow);
     void openFrame();
     void reanalyseStoppedFrame();
+    void showRecord(const Acquired &a);
     void saveFrame();
     void exportFrameCsv();
     // The file to write, from a dialog; empty when cancelled.

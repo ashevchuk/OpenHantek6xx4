@@ -47,6 +47,8 @@ public:
     explicit Acquisition(QObject *parent = nullptr);
     ~Acquisition() override;
 
+    // Settings that leave the device settings alone (view offset, spectrum)
+    // apply from the next frame without configuring the device.
     void setSettings(const processing::ScopeSettings &s);
     // Run captures continuously (single sweep: until one frame arrived).
     void setRunning(bool running);
@@ -94,6 +96,7 @@ private:
     QMutex settingsLock_;
     processing::ScopeSettings pending_;
     std::atomic<bool> dirty_{true};
+    std::atomic<bool> displayChanged_{false}; // settings changed, the device settings did not
     std::atomic<bool> running_{true};
     std::atomic<bool> autosetRequested_{false};
     QMutex jobsLock_;

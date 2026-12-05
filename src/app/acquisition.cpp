@@ -42,8 +42,12 @@ Acquisition::~Acquisition()
 void Acquisition::setSettings(const processing::ScopeSettings &s)
 {
     QMutexLocker lock(&settingsLock_);
+    const bool device = !s.sameDeviceSettings(pending_);
     pending_ = s;
-    dirty_ = true;
+    if (device)
+        dirty_ = true;
+    else
+        displayChanged_ = true;
 }
 
 void Acquisition::requestAutoset(const processing::ScopeSettings &s)
@@ -153,6 +157,7 @@ void Acquisition::configure()
         QMutexLocker lock(&settingsLock_);
         settings_ = pending_;
         dirty_ = false;
+        displayChanged_ = false;
     }
     deviceSettings_ = settings_.to_device();
     rollState_ = {};
@@ -318,6 +323,11 @@ void Acquisition::run()
         try {
             if (dirty_)
                 configure();
+            if (displayChanged_) {
+                QMutexLocker lock(&settingsLock_);
+                settings_ = pending_;
+                displayChanged_ = false;
+            }
             if (dirty_ || !running_)
                 continue;
             if (!deviceSettings_.mask) {

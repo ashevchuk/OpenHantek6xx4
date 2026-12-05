@@ -186,8 +186,8 @@ void MainWindow::showAcquired()
                             .arg(framesPerSecond_, 0, 'f', 1));
 }
 
-// A stopped frame follows the analysis settings (spectrum and its scales);
-// its samples and their volts stay those of the capture.
+// A stopped frame follows the display settings (view offset, spectrum and
+// its scales); its samples and their volts stay those of the capture.
 void MainWindow::reanalyseStoppedFrame()
 {
     if (!shown_ || runAction_->isChecked())
@@ -195,8 +195,10 @@ void MainWindow::reanalyseStoppedFrame()
     const auto &now = model_->scope();
     auto s = shown_->settings;
     if (s.spectrum == now.spectrum && s.window_function == now.window_function
-        && s.spectrum_db_per_div == now.spectrum_db_per_div && s.spectrum_hz_per_div == now.spectrum_hz_per_div)
+        && s.spectrum_db_per_div == now.spectrum_db_per_div && s.spectrum_hz_per_div == now.spectrum_hz_per_div
+        && s.view_offset == now.view_offset)
         return;
+    s.view_offset = now.view_offset;
     s.spectrum = now.spectrum;
     s.window_function = now.window_function;
     s.spectrum_db_per_div = now.spectrum_db_per_div;
@@ -211,11 +213,31 @@ void MainWindow::showFrame(const std::shared_ptr<const Acquired> &a, bool measur
 {
     shown_ = a;
     scope_->showTraces(a->traces, a->spectrumTraces, a->cursorScales[processing::MARKERS]);
+    showRecord(*a);
     cursors_->showScales(a->cursorScales);
     if (measurementsNow || measurementTimer_.elapsed() >= MEASUREMENT_INTERVAL_MS) {
         measurementTimer_.restart();
         measurements_->showMeasurements(a->measurements);
     }
+}
+
+// The overview of the record on screen; a view offset beyond the record
+// (after a shorter record or a slower timebase) is pulled back into it.
+void MainWindow::showRecord(const Acquired &a)
+{
+    if (a.window.roll)
+        return;
+    long n = 0;
+    for (const auto &codes : a.frame.codes)
+        n = std::max(n, long(codes.size()));
+    if (n == 0)
+        return;
+    auto extent = processing::recordExtent(n, a.frame.settings.depth, a.frame.settings.trigger_position, a.window);
+    scope_->showRecord(extent, processing::DIVS_TIME * (a.window.trigger_fraction - 0.5));
+    auto [lo, hi] = processing::offsetLimits(extent);
+    double offset = model_->scope().view_offset;
+    if (offset < lo || offset > hi)
+        model_->edit([&](processing::ScopeSettings &s) { s.view_offset = std::clamp(offset, lo, hi); });
 }
 
 QString MainWindow::chooseSavePath(const QString &title, const QString &filter, const QString &suffix)

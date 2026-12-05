@@ -84,6 +84,26 @@ int main()
     t = traces(f, {50, 0, true});
     check(t[0].size() == 2 * 100 && near(t[0][2 * 99], 5.0) && near(t[0][0], 5.0 - 99 / 50.0), "roll alignment");
 
+    // Moving the view: 4096 samples, trigger at 50 %, 250 samples per div;
+    // the record spans x from -8.192 to 8.188, the screen -5..5.
+    {
+        auto g = ramp_frame(4096, 50);
+        ScreenWindow moved{250, 0.5, false, 2.0};
+        auto e = recordExtent(4096, 4096, 50, {250, 0.5, false});
+        check(near(e.first, -8.192) && near(e.last, -8.192 + 4095 / 250.0), "record extent");
+        auto [lo, hi] = offsetLimits(e);
+        check(near(lo, -3.192) && near(hi, 3.188), "offset limits keep the screen in the record");
+        auto t0 = traces(g, {250, 0.5, false}), t1 = traces(g, moved);
+        // The view moved by 2 divisions shows the samples 500 later.
+        auto r0 = screenRange(g, 0, {250, 0.5, false}), r1 = screenRange(g, 0, moved);
+        check(r1.first == r0.first + 500 && r1.second == std::min(4095L, r0.second + 500), "moved by 500 samples");
+        check(near(t1[0][0], t0[0][0] + 500 / 250.0 - 2.0), "x of the first drawn sample");
+        auto roll = recordExtent(1000, 4096, 50, {250, 0.5, true, 2.0});
+        check(near(roll.last, 5), "roll: the newest sample at the right edge");
+        auto [rlo, rhi] = offsetLimits(recordExtent(1000, 1000, 50, {250, 0.5, false}));
+        check(near(rlo, 0) && near(rhi, 0), "a record shorter than the screen cannot move");
+    }
+
     std::printf("trace tests: %d failures\n", failures);
     return failures ? 1 : 0;
 }

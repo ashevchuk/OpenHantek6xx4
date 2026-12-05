@@ -91,6 +91,22 @@ int main()
         check(p.to_device().pulse_width_ns == h6xx4::PULSE_MAX_NS, "pulse width at most the 32-bit bound");
     }
 
+    // The view offset and spectrum settings do not change the device settings.
+    {
+        ScopeSettings a, b;
+        b.view_offset = 3;
+        b.spectrum[0] = true;
+        b.spectrum_hz_per_div = 1000;
+        check(a.sameDeviceSettings(b), "display settings leave the device settings alone");
+        check(std::fabs(b.window(1e6).offset_divs - 3) < 1e-12, "window carries the view offset");
+        b.channels[0].vdiv = 3;
+        check(!a.sameDeviceSettings(b), "V/div changes the device settings");
+        ScopeSettings c;
+        c.timebase = 26; // roll
+        c.view_offset = 3;
+        check(c.window(1e3).offset_divs == 0, "roll has no view offset");
+    }
+
     std::printf("scope settings tests: %d failures\n", failures);
     return failures ? 1 : 0;
 }

@@ -31,6 +31,7 @@ struct ScopeSettings {
     int timebase = 17;      // index into h6xx4::timebases; 1 ms/div
     double sample_rate = 0; // per channel; 0 takes the rate from the timebase
     uint32_t record_length = 4096;
+    double view_offset = 0; // divisions the view is moved within the record; display only
     bool peak_detect = false;
     int trigger_source = 0;
     bool trigger_falling = false;
@@ -53,6 +54,8 @@ struct ScopeSettings {
     bool roll() const;
     double timebase_seconds() const;
 
+    // Whether the device settings are the same (changes of the display only).
+    bool sameDeviceSettings(const ScopeSettings &other) const;
     // Device settings: the trigger level becomes a screen code of the trigger
     // source, clamped to 0..255; the record length is clamped to the longest
     // the enabled channels allow.

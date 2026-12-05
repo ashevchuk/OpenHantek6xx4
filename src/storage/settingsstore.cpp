@@ -93,6 +93,7 @@ processing::ScopeSettings loadScope(Store &store)
     s.sample_rate = h.value("sampleRate", s.sample_rate).toDouble();
     s.record_length = h.value("recordLength", s.record_length).toUInt();
     s.peak_detect = h.value("peakDetect", s.peak_detect).toBool();
+    s.view_offset = h.value("viewOffset", s.view_offset).toDouble();
     auto t = group(store, "trigger");
     s.trigger_source = std::clamp(t.value("source", s.trigger_source + 1).toInt() - 1, 0, h6xx4::CHANNELS - 1);
     s.trigger_falling = t.value("slope", "rising").toString() == "falling";
@@ -144,6 +145,7 @@ void saveScope(Store &store, const processing::ScopeSettings &s)
     h.setValue("sampleRate", s.sample_rate);
     h.setValue("recordLength", s.record_length);
     h.setValue("peakDetect", s.peak_detect);
+    h.setValue("viewOffset", s.view_offset);
     auto t = group(store, "trigger");
     t.setValue("source", s.trigger_source + 1);
     t.setValue("slope", s.trigger_falling ? "falling" : "rising");

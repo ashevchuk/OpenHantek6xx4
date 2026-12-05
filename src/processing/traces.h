@@ -25,6 +25,9 @@ struct ScreenWindow {
     // sample is at the right edge.
     double trigger_fraction;
     bool roll;
+    // Triggered frames: the view moved within the record by this many
+    // divisions (positive: later samples); roll frames: unused.
+    double offset_divs = 0;
 };
 
 // Interleaved x, y per sample, only for samples on screen plus one beyond
@@ -36,6 +39,17 @@ std::array<Trace, h6xx4::CHANNELS> traces(const h6xx4::Frame &frame, const Scree
 // First and last sample index of a channel that traces() draws: the samples
 // on screen plus one beyond each edge. first > last when none is on screen.
 std::pair<long, long> screenRange(const h6xx4::Frame &frame, int channel, const ScreenWindow &window);
+
+// x of the first and last sample of a record of n samples when the view is
+// not moved, in divisions; with the trigger and roll placement of traces().
+struct RecordExtent {
+    double first;
+    double last;
+};
+RecordExtent recordExtent(long n, uint32_t depth, uint8_t trigger_position, const ScreenWindow &window);
+// The view offsets that keep the screen within the record (both 0 when the
+// record is shorter than the screen on that side).
+std::pair<double, double> offsetLimits(const RecordExtent &extent);
 
 // Index of the trigger sample in a frame of depth samples.
 long trigger_index(uint32_t depth, uint8_t trigger_position);

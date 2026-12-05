@@ -12,5 +12,6 @@ qt_add_executable(openhantek6xx4
     settingsmodel.cpp
     widgets/colorbox.cpp
     widgets/levelslider.cpp
+    widgets/overviewbar.cpp
 )
 target_link_libraries(openhantek6xx4 PRIVATE processing storage Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets)

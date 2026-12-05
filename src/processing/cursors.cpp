@@ -38,7 +38,7 @@ CursorScale voltageScale(const h6xx4::Frame &frame, const ScreenWindow &window, 
         return s;
     s.valid = true;
     s.x_per_div = window.samples_per_div / frame.sample_rate;
-    s.x_zero = window.roll ? DIVS_TIME / 2 : DIVS_TIME * (window.trigger_fraction - 0.5);
+    s.x_zero = window.roll ? DIVS_TIME / 2 : DIVS_TIME * (window.trigger_fraction - 0.5) - window.offset_divs;
     s.y_per_div = h6xx4::volts_per_code(frame.settings.vdiv[channel], static_cast<float>(probe)) * h6xx4::CODES_PER_DIV;
     s.y_zero = (frame.settings.level[channel] - h6xx4::SCREEN_CENTER_CODE) / h6xx4::CODES_PER_DIV;
     return s;
