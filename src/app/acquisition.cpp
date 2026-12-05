@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "acquisition.h"
+
+#include <h6xx4/description.h>
+
+#include <QMutexLocker>
+
+#include <chrono>
+#include <cmath>
+
+namespace {
+
+constexpr int RECONNECT_INTERVAL_MS = 1000;
+constexpr int IDLE_POLL_MS = 20;
+constexpr int STATUS_POLL_MS = 3; // the SDK polls every 3 ms
+// After relays and offset DACs change the input drifts for a while; the
+// capture armed by configure() records that drift and is discarded.
+constexpr int FRONTEND_SETTLE_MS = 200;
+constexpr int ROLL_INTERVAL_MS = h6xx4::ROLL_INTERVAL_US / 1000;
+
+} // namespace
+
+Acquisition::Acquisition(QObject *parent) : QThread(parent) {}
+
+Acquisition::~Acquisition()
+{
+    requestInterruption();
+    wait();
+}
+
+void Acquisition::setSettings(const processing::ScopeSettings &s)
+{
+    QMutexLocker lock(&settingsLock_);
+    pending_ = s;
+    dirty_ = true;
+}
+
+void Acquisition::setRunning(bool running)
+{
+    running_ = running;
+    // A new run re-arms from fresh settings, which also discards a frame
+    // the device may still hold from before.
+    if (running)
+        dirty_ = true;
+}
+
+std::shared_ptr<const Acquired> Acquisition::takeLatest()
+{
+    QMutexLocker lock(&latestLock_);
+    signalled_ = false;
+    return std::exchange(latest_, nullptr);
+}
+
+void Acquisition::setState(const QString &state)
+{
+    if (state == state_)
+        return;
+    state_ = state;
+    emit stateChanged(state);
+}
+
+void Acquisition::pause(int ms)
+{
+    auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+    while (std::chrono::steady_clock::now() < end) {
+        if (isInterruptionRequested() || dirty_ || !running_)
+            return;
+        msleep(std::min<int>(IDLE_POLL_MS, ms));
+    }
+}
+
+bool Acquisition::openDevice()
+{
+    try {
+        auto transport = std::make_unique<h6xx4::LibusbTransport>(h6xx4::HANTEK_6254BD.usb_vendor,
+                                                                    h6xx4::HANTEK_6254BD.usb_product);
+        auto device = std::make_unique<h6xx4::Device>(std::move(transport));
+        const auto &info = device->open();
+        device_ = std::move(device);
+        dirty_ = true;
+        emit connected(QStringLiteral("Hantek 6254BD %1, FPGA 0x%2, PCB %3%4")
+                           .arg(QString::fromStdString(info.serial))
+                           .arg(info.fpga_version, 4, 16, QLatin1Char('0'))
+                           .arg(QString::fromStdString(info.pcb_version))
+                           .arg(device_->offsets_calibrated() ? "" : ", offsets uncalibrated"));
+        return true;
+    } catch (const std::exception &e) {
+        setState(QStringLiteral("Not connected: %1").arg(e.what()));
+        return false;
+    }
+}
+
+void Acquisition::configure()
+{
+    {
+        QMutexLocker lock(&settingsLock_);
+        settings_ = pending_;
+        dirty_ = false;
+    }
+    deviceSettings_ = settings_.to_device();
+    rollState_ = {};
+    for (auto &b : rollBuffer_)
+        b.clear();
+    if (!deviceSettings_.mask)
+        return;
+    device_->configure(deviceSettings_);
+    if (deviceSettings_.roll) {
+        auto w = settings_.window(h6xx4::capture_rate(deviceSettings_));
+        rollCapacity_ = static_cast<size_t>(std::ceil(w.samples_per_div * processing::DIVS_TIME)) + 1;
+    } else {
+        pause(FRONTEND_SETTLE_MS);
+    }
+}
+
+void Acquisition::publish(h6xx4::Frame frame)
+{
+    auto a = std::make_shared<Acquired>();
+    a->window = settings_.window(frame.sample_rate);
+    a->traces = processing::traces(frame, a->window);
+    a->frame = std::move(frame);
+    {
+        QMutexLocker lock(&latestLock_);
+        latest_ = std::move(a);
+    }
+    if (!signalled_.exchange(true))
+        emit acquired();
+}
+
+void Acquisition::captureFrame()
+{
+    device_->rearm(deviceSettings_);
+    unsigned int status;
+    bool waiting = false;
+    while (!((status = device_->read_status()) & h6xx4::STATUS_READY)) {
+        if (isInterruptionRequested() || dirty_ || !running_)
+            return;
+        if (!waiting && !deviceSettings_.auto_sweep) {
+            setState("Waiting for trigger");
+            waiting = true;
+        }
+        msleep(STATUS_POLL_MS);
+    }
+    publish(device_->read_frame(deviceSettings_, status));
+    setState(deviceSettings_.auto_sweep ? "Auto" : "Triggered");
+    if (settings_.sweep == processing::Sweep::Single) {
+        running_ = false;
+        emit stoppedBySingle();
+    }
+}
+
+void Acquisition::readRoll()
+{
+    setState("Roll");
+    h6xx4::Frame block = device_->roll_read(deviceSettings_, rollState_);
+    bool any = false;
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        auto &buf = rollBuffer_[ch];
+        for (uint8_t c : block.codes[ch])
+            buf.push_back(c);
+        while (buf.size() > rollCapacity_)
+            buf.pop_front();
+        any = any || !block.codes[ch].empty();
+    }
+    if (any) {
+        h6xx4::Frame screen = block;
+        for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
+            screen.codes[ch].assign(rollBuffer_[ch].begin(), rollBuffer_[ch].end());
+        publish(std::move(screen));
+    }
+    pause(ROLL_INTERVAL_MS);
+}
+
+void Acquisition::run()
+{
+    while (!isInterruptionRequested()) {
+        if (!device_ && !openDevice()) {
+            msleep(RECONNECT_INTERVAL_MS);
+            continue;
+        }
+        if (!running_) {
+            setState("Stopped");
+            msleep(IDLE_POLL_MS);
+            continue;
+        }
+        try {
+            if (dirty_)
+                configure();
+            if (dirty_ || !running_)
+                continue;
+            if (!deviceSettings_.mask) {
+                setState("No channel enabled");
+                msleep(IDLE_POLL_MS);
+            } else if (deviceSettings_.roll) {
+                readRoll();
+            } else {
+                captureFrame();
+            }
+        } catch (const std::exception &e) {
+            device_.reset();
+            emit disconnected(QString::fromUtf8(e.what()));
+            setState(QStringLiteral("Device lost: %1").arg(e.what()));
+        }
+    }
+}

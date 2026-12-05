@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "settingsstore.h"
+
+#include <h6xx4/names.h>
+
+#include <algorithm>
+
+#include <QSettings>
+#include <QString>
+
+namespace {
+
+constexpr int FORMAT_VERSION = 1;
+
+const char *SWEEP_NAMES[] = {"auto", "normal", "single"};
+
+template <size_t N>
+int indexOrDefault(const std::array<std::string_view, N> &names, const QVariant &value, int fallback)
+{
+    if (!value.isValid())
+        return fallback;
+    int i = h6xx4::name_index(names, value.toString().toStdString());
+    return i < 0 ? fallback : i;
+}
+
+QString channelGroup(int ch)
+{
+    return QStringLiteral("channel%1").arg(ch + 1);
+}
+
+} // namespace
+
+processing::ScopeSettings loadScopeSettings(QSettings &store)
+{
+    processing::ScopeSettings s;
+    if (store.value("version").toInt() != FORMAT_VERSION)
+        return s;
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        auto &c = s.channels[ch];
+        store.beginGroup(channelGroup(ch));
+        c.enabled = store.value("enabled", c.enabled).toBool();
+        c.vdiv = indexOrDefault(h6xx4::VDIV_NAMES, store.value("vdiv"), c.vdiv);
+        c.coupling = static_cast<h6xx4::Coupling>(
+            indexOrDefault(h6xx4::COUPLING_NAMES, store.value("coupling"), c.coupling));
+        c.probe = store.value("probe", c.probe).toDouble();
+        if (!(c.probe > 0))
+            c.probe = 1;
+        c.zero_code = std::clamp(store.value("zeroCode", c.zero_code).toInt(), 0, 255);
+        c.bandwidth_limit = store.value("bandwidthLimit", c.bandwidth_limit).toBool();
+        store.endGroup();
+    }
+    store.beginGroup("horizontal");
+    s.timebase = indexOrDefault(h6xx4::TIMEBASE_NAMES, store.value("timebase"), s.timebase);
+    s.sample_rate = store.value("sampleRate", s.sample_rate).toDouble();
+    s.record_length = store.value("recordLength", s.record_length).toUInt();
+    s.peak_detect = store.value("peakDetect", s.peak_detect).toBool();
+    store.endGroup();
+    store.beginGroup("trigger");
+    s.trigger_source = std::clamp(store.value("source", s.trigger_source + 1).toInt() - 1, 0, h6xx4::CHANNELS - 1);
+    s.trigger_falling = store.value("slope", "rising").toString() == "falling";
+    s.trigger_volts = store.value("level", s.trigger_volts).toDouble();
+    s.trigger_position = std::clamp(store.value("position", s.trigger_position).toInt(), 0, 100);
+    QString sweep = store.value("sweep", "auto").toString();
+    for (int i = 0; i < 3; i++)
+        if (sweep == SWEEP_NAMES[i])
+            s.sweep = static_cast<processing::Sweep>(i);
+    store.endGroup();
+    return s;
+}
+
+void saveScopeSettings(QSettings &store, const processing::ScopeSettings &s)
+{
+    store.setValue("version", FORMAT_VERSION);
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        const auto &c = s.channels[ch];
+        store.beginGroup(channelGroup(ch));
+        store.setValue("enabled", c.enabled);
+        store.setValue("vdiv", QString::fromUtf8(h6xx4::VDIV_NAMES[c.vdiv].data()));
+        store.setValue("coupling", QString::fromUtf8(h6xx4::COUPLING_NAMES[c.coupling].data()));
+        store.setValue("probe", c.probe);
+        store.setValue("zeroCode", c.zero_code);
+        store.setValue("bandwidthLimit", c.bandwidth_limit);
+        store.endGroup();
+    }
+    store.beginGroup("horizontal");
+    store.setValue("timebase", QString::fromUtf8(h6xx4::TIMEBASE_NAMES[s.timebase].data()));
+    store.setValue("sampleRate", s.sample_rate);
+    store.setValue("recordLength", s.record_length);
+    store.setValue("peakDetect", s.peak_detect);
+    store.endGroup();
+    store.beginGroup("trigger");
+    store.setValue("source", s.trigger_source + 1);
+    store.setValue("slope", s.trigger_falling ? "falling" : "rising");
+    store.setValue("level", s.trigger_volts);
+    store.setValue("position", s.trigger_position);
+    store.setValue("sweep", SWEEP_NAMES[static_cast<int>(s.sweep)]);
+    store.endGroup();
+}

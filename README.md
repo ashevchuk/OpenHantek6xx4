@@ -8,7 +8,7 @@ Status: early development; see `docs/plans/`.
 
 ## Build
 
-Dependencies: CMake >= 3.21, a C++17 compiler, Qt 6.2 or newer (Widgets),
+Dependencies: CMake >= 3.21, a C++17 compiler, Qt 6.2 or newer (Widgets, OpenGL, OpenGLWidgets),
 libusb-1.0, FFTW3.
 
 ```

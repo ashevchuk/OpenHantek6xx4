@@ -25,6 +25,10 @@ constexpr int CAL_GAIN_LEN = 289;
 constexpr int MAX_CMD_LEN = 26;
 constexpr int DEPTH_STEP = 512;         // record lengths are whole USB packets
 constexpr double SAMPLE_CLOCK = 125000000.0;
+// Screen codes per vertical division, centred on code 128; the device's
+// 256 codes span about 8.26 divisions.
+constexpr float CODES_PER_DIV = 31.0f; // the SDK divides by 31, not 32
+constexpr int SCREEN_CENTER_CODE = 128;
 
 enum Coupling : uint8_t {
     DC,

@@ -35,3 +35,11 @@ add_test(NAME device_layout COMMAND test_layout)
 add_executable(test_calibration device/test_calibration.cpp)
 target_link_libraries(test_calibration PRIVATE h6xx4)
 add_test(NAME calibration COMMAND test_calibration)
+
+add_executable(test_traces processing/test_traces.cpp)
+target_link_libraries(test_traces PRIVATE processing)
+add_test(NAME processing_traces COMMAND test_traces)
+
+add_executable(test_scopesettings processing/test_scopesettings.cpp)
+target_link_libraries(test_scopesettings PRIVATE processing)
+add_test(NAME processing_scopesettings COMMAND test_scopesettings)

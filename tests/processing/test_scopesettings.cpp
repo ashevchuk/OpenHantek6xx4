@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "processing/scopesettings.h"
+
+#include <cmath>
+#include <cstdio>
+#include <string>
+
+using namespace processing;
+
+namespace {
+
+int failures = 0;
+
+void check(bool ok, const std::string &what)
+{
+    if (!ok) {
+        std::printf("FAIL: %s\n", what.c_str());
+        failures++;
+    }
+}
+
+} // namespace
+
+int main()
+{
+    ScopeSettings s;
+    s.channels[3] = {true, 5, h6xx4::DC, 10, 64, false}; // CH4 100 mV/div at the input, x10
+    s.trigger_source = 3;
+    s.trigger_volts = 1.0;
+    auto d = s.to_device();
+    // 1 V at the tip = 0.1 V at the input = 31 codes per 100 mV div -> 64 + 31
+    check(d.trigger_level == 95, "trigger code from volts, probe and zero code: " + std::to_string(d.trigger_level));
+    check(d.mask == 0b1001, "mask");
+    check(d.auto_sweep && !d.roll && d.divider == 0, "auto sweep, no roll, timebase rate");
+
+    s.trigger_volts = 100;
+    check(s.to_device().trigger_level == 255, "trigger level clamped high");
+    s.trigger_volts = -100;
+    check(s.to_device().trigger_level == 0, "trigger level clamped low");
+
+    s.record_length = 65024;
+    check(s.to_device().depth == 32256, "record length clamped for two channels");
+    s.channels[0].enabled = false;
+    check(s.to_device().depth == 65024, "full length for one channel");
+    s.record_length = 5000;
+    check(s.to_device().depth == 4608, "record length rounded down to whole packets");
+
+    s.timebase = h6xx4::FIRST_ROLL_TIMEBASE;
+    check(s.roll() && s.to_device().roll, "roll from 500 ms/div");
+    s.sample_rate = 1e6;
+    check(!s.roll() && s.to_device().divider == 125, "explicit sample rate disables roll");
+
+    ScopeSettings w;
+    w.timebase = 17; // 1 ms/div
+    auto win = w.window(250000);
+    check(std::fabs(win.samples_per_div - 250) < 1e-9 && std::fabs(win.trigger_fraction - 0.5) < 1e-9,
+          "window from timebase");
+    w.sample_rate = 1e6;
+    check(std::fabs(w.window(1e6).samples_per_div - 409.6) < 1e-9, "explicit rate fills the screen with the record");
+
+    std::printf("scope settings tests: %d failures\n", failures);
+    return failures ? 1 : 0;
+}

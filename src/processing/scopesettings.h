@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The application's scope settings, in user terms (volts, percent, names),
+// and their translation into device settings and the screen window.
+
+#pragma once
+
+#include "traces.h"
+
+#include <h6xx4/protocol.h>
+
+#include <array>
+
+namespace processing {
+
+enum class Sweep { Auto, Normal, Single };
+
+struct ChannelSettings {
+    bool enabled = false;
+    int vdiv = 8; // index into h6xx4::vdivs, at the scope input
+    h6xx4::Coupling coupling = h6xx4::DC;
+    double probe = 1;
+    int zero_code = h6xx4::SCREEN_CENTER_CODE; // screen code (0..255) of 0 V: the vertical position
+    bool bandwidth_limit = false;
+};
+
+struct ScopeSettings {
+    std::array<ChannelSettings, h6xx4::CHANNELS> channels = {{{true}, {}, {}, {}}};
+    int timebase = 17;      // index into h6xx4::timebases; 1 ms/div
+    double sample_rate = 0; // per channel; 0 takes the rate from the timebase
+    uint32_t record_length = 4096;
+    bool peak_detect = false;
+    int trigger_source = 0;
+    bool trigger_falling = false;
+    double trigger_volts = 0; // at the probe tip
+    int trigger_position = 50; // percent of the record before the trigger
+    Sweep sweep = Sweep::Auto;
+
+    uint8_t mask() const;
+    // Timebases from 500 ms/div stream in roll mode, unless an explicit
+    // sample rate is set.
+    bool roll() const;
+    double timebase_seconds() const;
+
+    // Device settings: the trigger level becomes a screen code of the trigger
+    // source, clamped to 0..255; the record length is clamped to the longest
+    // the enabled channels allow.
+    h6xx4::Settings to_device() const;
+    // The screen window of frames captured with these settings. With an
+    // explicit sample rate the whole record fills the screen.
+    ScreenWindow window(double capture_rate) const;
+};
+
+} // namespace processing

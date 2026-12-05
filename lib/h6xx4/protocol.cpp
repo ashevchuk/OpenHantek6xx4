@@ -26,7 +26,6 @@ constexpr int CAL_GAIN_MAX_DEVIATION = 180;
 constexpr int ADC_CENTER = 128;
 constexpr int ADC_RAW_LOW = 28;
 constexpr int ADC_RAW_SPAN = 200;
-constexpr float CODES_PER_DIV = 31.0f; // the SDK divides by 31, not 32
 constexpr int ADDRESS_WRAP = 65536;
 constexpr int CAL_OFFSET_CH_STRIDE = 144; // offset words per channel
 constexpr int CAL_OFFSET_ROW_LEN = 12;    // offset words per V/div row
