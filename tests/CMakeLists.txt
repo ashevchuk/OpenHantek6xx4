@@ -67,3 +67,7 @@ add_test(NAME protocol_pulse COMMAND test_pulse)
 add_executable(test_averager processing/test_averager.cpp)
 target_link_libraries(test_averager PRIVATE processing)
 add_test(NAME processing_averager COMMAND test_averager)
+
+add_executable(test_math processing/test_math.cpp)
+target_link_libraries(test_math PRIVATE processing)
+add_test(NAME processing_math COMMAND test_math)

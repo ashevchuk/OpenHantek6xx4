@@ -128,6 +128,19 @@ processing::ScopeSettings loadScope(Store &store)
     for (int i = 0; i < processing::WINDOW_FUNCTION_COUNT; i++)
         if (window == processing::windowFunctionName(processing::WindowFunction(i)))
             s.window_function = processing::WindowFunction(i);
+    auto m = group(store, "math");
+    s.math.enabled = m.value("enabled", s.math.enabled).toBool();
+    s.math.source_a = std::clamp(m.value("sourceA", s.math.source_a + 1).toInt() - 1, 0, h6xx4::CHANNELS - 1);
+    s.math.source_b = std::clamp(m.value("sourceB", s.math.source_b + 1).toInt() - 1, 0, h6xx4::CHANNELS - 1);
+    QString operation = m.value("operation").toString();
+    for (int i = 0; i < processing::MATH_OPERATION_COUNT; i++)
+        if (operation == processing::mathOperationName(processing::MathOperation(i)))
+            s.math.operation = processing::MathOperation(i);
+    double scale = m.value("scale", s.math.scale).toDouble();
+    if (scale > 0)
+        s.math.scale = scale;
+    s.math.zero_divs = std::clamp(m.value("zero", s.math.zero_divs).toDouble(), -processing::DIVS_VOLTAGE / 2,
+                                  processing::DIVS_VOLTAGE / 2);
     return s;
 }
 
@@ -165,6 +178,13 @@ void saveScope(Store &store, const processing::ScopeSettings &s)
     t.setValue("pulseWidth", s.pulse_width);
     t.setValue("pulseCondition", PULSE_CONDITION_NAMES[s.pulse_condition & 3]);
     t.setValue("pulsePolarity", s.pulse_positive ? "positive" : "negative");
+    auto m = group(store, "math");
+    m.setValue("enabled", s.math.enabled);
+    m.setValue("sourceA", s.math.source_a + 1);
+    m.setValue("sourceB", s.math.source_b + 1);
+    m.setValue("operation", processing::mathOperationName(s.math.operation));
+    m.setValue("scale", s.math.scale);
+    m.setValue("zero", s.math.zero_divs);
     auto sp = group(store, "spectrum");
     sp.setValue("dbPerDiv", s.spectrum_db_per_div);
     sp.setValue("hzPerDiv", s.spectrum_hz_per_div);

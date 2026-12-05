@@ -29,6 +29,7 @@ public:
     // what the enabled channels allow) and emits changed().
     void edit(const std::function<void(processing::ScopeSettings &)> &change);
 
+    // channel: 0..3, or processing::MATH_TRACE for the math channel.
     QColor color(int channel) const { return colors_[channel]; }
     void setColor(int channel, const QColor &color);
 
@@ -58,7 +59,7 @@ signals:
 
 private:
     processing::ScopeSettings scope_;
-    std::array<QColor, h6xx4::CHANNELS> colors_;
+    std::array<QColor, h6xx4::CHANNELS + 1> colors_;
     processing::Cursors cursors_ = processing::defaultCursors();
     int selectedCursor_ = processing::MARKERS;
     bool zoom_ = false;

@@ -108,6 +108,9 @@ ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent
         triggerLevelSlider_->setLimits(ch, -HALF_HEIGHT, HALF_HEIGHT);
         triggerLevelSlider_->setStep(ch, CODE_STEP);
     }
+    zeroSlider_->addSlider(tr("M"), processing::MATH_TRACE);
+    zeroSlider_->setLimits(processing::MATH_TRACE, -HALF_HEIGHT, HALF_HEIGHT);
+    zeroSlider_->setStep(processing::MATH_TRACE, CODE_STEP);
     triggerPositionSlider_ = new LevelSlider(Qt::DownArrow);
     triggerPositionSlider_->setToolTip(tr("Trigger position, drag the arrow left or right"));
     triggerPositionSlider_->addSlider();
@@ -146,7 +149,12 @@ ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent
     layout->addWidget(zoomView_, ZoomRow, 2);
 
     connect(zeroSlider_, &LevelSlider::valueChanged, this, [this](int ch, double value) {
-        model_->edit([&](processing::ScopeSettings &s) { s.set_zero_divs(ch, value); });
+        model_->edit([&](processing::ScopeSettings &s) {
+            if (ch == processing::MATH_TRACE)
+                s.math.zero_divs = value;
+            else
+                s.set_zero_divs(ch, value);
+        });
     });
     connect(triggerLevelSlider_, &LevelSlider::valueChanged, this, [this](int, double value) {
         model_->edit([&](processing::ScopeSettings &s) { s.set_trigger_divs(value); });
@@ -205,10 +213,10 @@ void ScopeWidget::updateCursors()
 
 void ScopeWidget::showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces,
                              const std::array<processing::Trace, h6xx4::CHANNELS> &spectra,
-                             const processing::CursorScale &timeScale)
+                             const processing::Trace &math, const processing::CursorScale &timeScale)
 {
-    view_->showTraces(traces, spectra);
-    zoomView_->showTraces(traces, spectra);
+    view_->showTraces(traces, spectra, math);
+    zoomView_->showTraces(traces, spectra, math);
     timeScale_ = timeScale;
     updateZoomLabel();
 }
@@ -250,6 +258,13 @@ void ScopeWidget::updateLabels()
             text += tr(" inv");
         parts << colored(text, model_->color(ch));
     }
+    if (s.math.enabled)
+        parts << colored(tr("M = CH%1 %2 CH%3 %4/div")
+                             .arg(s.math.source_a + 1)
+                             .arg(QString::fromUtf8(processing::mathOperationSymbol(s.math.operation)))
+                             .arg(s.math.source_b + 1)
+                             .arg(siFormat(s.math.scale, QString::fromUtf8(processing::mathUnit(s.math.operation)), 3)),
+                         model_->color(processing::MATH_TRACE));
     const double secondsPerDiv = s.window(labelRate_).samples_per_div / labelRate_;
     parts << unbroken(tr("%1/div, %2/s").arg(siFormat(secondsPerDiv, "s", 3), siFormat(labelRate_, "Sa", 3)));
     parts << (s.roll() ? unbroken(tr("Roll"))
@@ -267,12 +282,13 @@ void ScopeWidget::showRecord(const processing::RecordExtent &extent, double trig
 void ScopeWidget::updateColors()
 {
     overview_->setColor(model_->color(model_->scope().trigger_source));
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+    for (int ch = 0; ch <= processing::MATH_TRACE; ch++) {
         QColor c = model_->color(ch);
         view_->setChannelColor(ch, c);
         zoomView_->setChannelColor(ch, c);
         zeroSlider_->setColor(unsigned(ch), c);
-        triggerLevelSlider_->setColor(unsigned(ch), c);
+        if (ch < h6xx4::CHANNELS)
+            triggerLevelSlider_->setColor(unsigned(ch), c);
     }
     triggerPositionSlider_->setColor(0, model_->color(model_->scope().trigger_source));
     updateLabels();
@@ -290,6 +306,10 @@ void ScopeWidget::updateFromModel()
         zeroSlider_->setValue(ch, s.zero_divs(ch));
         triggerLevelSlider_->setIndexVisible(unsigned(ch), enabled && ch == s.trigger_source);
     }
+    zeroSlider_->setIndexVisible(processing::MATH_TRACE, s.math.enabled);
+    zeroSlider_->setValue(processing::MATH_TRACE, s.math.zero_divs);
+    view_->setChannelVisible(processing::MATH_TRACE, s.math.enabled);
+    zoomView_->setChannelVisible(processing::MATH_TRACE, s.math.enabled);
     triggerLevelSlider_->setValue(s.trigger_source, s.trigger_divs());
     // With the view moved off the trigger, the overview bar marks it.
     const double triggerOnScreen = s.trigger_position / 100.0 - viewShift(s);

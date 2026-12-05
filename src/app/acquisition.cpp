@@ -190,6 +190,14 @@ std::shared_ptr<Acquired> analyse(h6xx4::Frame frame, const processing::ScopeSet
                                                                   settings.spectrum_hz_per_div);
     a->cursorScales = processing::cursorScales(frame, a->window, in.probe, a->measurements, settings.spectrum,
                                                settings.spectrum_db_per_div, settings.spectrum_hz_per_div);
+    const auto math = settings.math_values(frame);
+    if (!math.empty()) {
+        a->mathTrace = processing::valueTrace(frame, math, settings.math.scale, settings.math.zero_divs, a->window,
+                                              settings.interpolation);
+        a->mathMeasurements = analyzer.analyzeValues(frame, math, in);
+        a->mathMeasurements.clipped = a->measurements[settings.math.source_a].clipped
+                                      || a->measurements[settings.math.source_b].clipped;
+    }
     a->frame = std::move(frame);
     return a;
 }

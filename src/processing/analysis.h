@@ -69,6 +69,9 @@ struct AnalysisInput {
 class Analyzer {
 public:
     std::array<Measurements, h6xx4::CHANNELS> analyze(const h6xx4::Frame &frame, const AnalysisInput &in);
+    // Measurements of values per sample of the frame (the math channel), in
+    // their own unit; clipped is left false.
+    Measurements analyzeValues(const h6xx4::Frame &frame, const std::vector<double> &values, const AnalysisInput &in);
 
 private:
     void buildWindow(WindowFunction w, size_t n);

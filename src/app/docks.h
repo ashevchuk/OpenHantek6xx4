@@ -7,6 +7,7 @@
 
 #include "processing/analysis.h"
 #include "processing/cursors.h"
+#include "processing/mathchannel.h"
 
 #include <h6xx4/protocol.h>
 
@@ -122,13 +123,33 @@ private:
     QComboBox *hzPerDiv_;
 };
 
+class MathDock : public QDockWidget {
+    Q_OBJECT
+
+public:
+    MathDock(SettingsModel *model, QWidget *parent = nullptr);
+
+private:
+    void updateFromModel();
+
+    SettingsModel *model_;
+    QCheckBox *enabled_;
+    ColorBox *color_;
+    QComboBox *sourceA_;
+    QComboBox *operation_;
+    QComboBox *sourceB_;
+    QComboBox *scale_;
+};
+
 class MeasurementsDock : public QDockWidget {
     Q_OBJECT
 
 public:
     MeasurementsDock(SettingsModel *model, QWidget *parent = nullptr);
 
-    void showMeasurements(const std::array<processing::Measurements, h6xx4::CHANNELS> &m);
+    // math: of the math channel, shown when valid, in the unit of operation.
+    void showMeasurements(const std::array<processing::Measurements, h6xx4::CHANNELS> &m,
+                          const processing::Measurements &math, processing::MathOperation operation);
 
 private:
     void updateColumns();

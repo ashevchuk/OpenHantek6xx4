@@ -34,6 +34,8 @@ struct Acquired {
     std::array<processing::Trace, h6xx4::CHANNELS> traces;
     std::array<processing::Measurements, h6xx4::CHANNELS> measurements;
     std::array<processing::Trace, h6xx4::CHANNELS> spectrumTraces; // empty unless shown
+    processing::Trace mathTrace; // empty when the math channel is off
+    processing::Measurements mathMeasurements; // not valid when it is off
     processing::CursorScales cursorScales;
 };
 

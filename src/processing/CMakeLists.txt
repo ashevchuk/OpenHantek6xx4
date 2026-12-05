@@ -3,6 +3,7 @@ add_library(processing STATIC
     autoset.cpp
     averager.cpp
     cursors.cpp
+    mathchannel.cpp
     scopesettings.cpp
     traces.cpp
 )

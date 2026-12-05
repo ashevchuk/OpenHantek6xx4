@@ -10,14 +10,20 @@
 
 namespace {
 
-// Yellow, light blue, red, green, as in OpenHantek6022.
-const int DEFAULT_HUES[h6xx4::CHANNELS] = {60, 210, 0, 120};
+// Yellow, light blue, red, green, as in OpenHantek6022; orange for math.
+const int DEFAULT_HUES[h6xx4::CHANNELS + 1] = {60, 210, 0, 120, 30};
+
+QString colorKey(int channel)
+{
+    return channel == processing::MATH_TRACE ? QStringLiteral("view/colorMath")
+                                             : QStringLiteral("view/color%1").arg(channel + 1);
+}
 
 } // namespace
 
 SettingsModel::SettingsModel(QObject *parent) : QObject(parent)
 {
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
+    for (int ch = 0; ch <= processing::MATH_TRACE; ch++)
         colors_[ch] = QColor::fromHsv(DEFAULT_HUES[ch], 0xff, 0xff);
 }
 
@@ -69,8 +75,8 @@ void SettingsModel::load(QSettings &store)
                                  processing::CURSOR_COUNT - 1);
     zoom_ = store.value("view/zoom", zoom_).toBool();
     shownMeasurements_ = store.value("view/measurements").toStringList();
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
-        QColor c(store.value(QStringLiteral("view/color%1").arg(ch + 1)).toString());
+    for (int ch = 0; ch <= processing::MATH_TRACE; ch++) {
+        QColor c(store.value(colorKey(ch)).toString());
         if (c.isValid())
             colors_[ch] = c;
     }
@@ -87,6 +93,6 @@ void SettingsModel::save(QSettings &store) const
     store.setValue("view/zoom", zoom_);
     if (!shownMeasurements_.isEmpty())
         store.setValue("view/measurements", shownMeasurements_);
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
-        store.setValue(QStringLiteral("view/color%1").arg(ch + 1), colors_[ch].name(QColor::HexRgb));
+    for (int ch = 0; ch <= processing::MATH_TRACE; ch++)
+        store.setValue(colorKey(ch), colors_[ch].name(QColor::HexRgb));
 }

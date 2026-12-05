@@ -93,6 +93,14 @@ double ScopeSettings::signed_probe(int channel) const
     return channels[channel].invert ? -channels[channel].probe : channels[channel].probe;
 }
 
+std::vector<double> ScopeSettings::math_values(const h6xx4::Frame &frame) const
+{
+    if (!math.enabled || frame.codes[math.source_a].empty() || frame.codes[math.source_b].empty())
+        return {};
+    return mathValues(volts(frame, math.source_a, signed_probe(math.source_a)),
+                      volts(frame, math.source_b, signed_probe(math.source_b)), math.operation);
+}
+
 double ScopeSettings::volts_per_div(int channel) const
 {
     const auto &v = h6xx4::vdivs[channels[channel].vdiv];

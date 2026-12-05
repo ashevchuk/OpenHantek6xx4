@@ -48,9 +48,16 @@ constexpr double SINC_POINTS_PER_DIV = 100;
 std::array<Trace, h6xx4::CHANNELS> traces(const h6xx4::Frame &frame, const ScreenWindow &window,
                                           Interpolation interpolation = Interpolation::Linear);
 
+// Values of the frame's samples (the math channel) drawn with per_div
+// value units per division and value 0 at zero_divs from the centre.
+Trace valueTrace(const h6xx4::Frame &frame, const std::vector<double> &values, double per_div, double zero_divs,
+                 const ScreenWindow &window, Interpolation interpolation);
+
 // First and last sample index of a channel that traces() draws: the samples
 // on screen plus one beyond each edge. first > last when none is on screen.
 std::pair<long, long> screenRange(const h6xx4::Frame &frame, int channel, const ScreenWindow &window);
+// The same for n samples placed as the frame's channels.
+std::pair<long, long> samplesOnScreen(const h6xx4::Frame &frame, long n, const ScreenWindow &window);
 
 // x of the first and last sample of a record of n samples when the view is
 // not moved, in divisions; with the trigger and roll placement of traces().

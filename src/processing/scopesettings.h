@@ -6,6 +6,7 @@
 #pragma once
 
 #include "analysis.h"
+#include "mathchannel.h"
 #include "traces.h"
 
 #include <h6xx4/protocol.h>
@@ -51,6 +52,8 @@ struct ScopeSettings {
     double spectrum_hz_per_div = 0; // 0: the full range up to half the sample rate
     WindowFunction window_function = WindowFunction::Hamming;
 
+    MathSettings math; // display only
+
     uint8_t mask() const;
     // Timebases from 500 ms/div stream in roll mode, unless an explicit
     // sample rate is set.
@@ -70,6 +73,9 @@ struct ScopeSettings {
     // The probe factor with the sign of the inversion: volts computed with it
     // are those of the inverted channel.
     double signed_probe(int channel) const;
+    // Values of the math channel for a frame captured with these settings;
+    // empty when it is off or a source channel has no samples.
+    std::vector<double> math_values(const h6xx4::Frame &frame) const;
     // Volts per division at the probe tip.
     double volts_per_div(int channel) const;
     // Vertical position of a channel's 0 V, in divisions from the centre.

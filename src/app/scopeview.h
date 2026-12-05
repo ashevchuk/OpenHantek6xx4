@@ -2,11 +2,13 @@
 //
 // OpenGL scope screen. Derived from OpenHantek6022 (openhantek/src/glscope.cpp,
 // glscopegraph.cpp): shader setup, grid and trace drawing, for four channels
-// and traces given in screen divisions; cursor drawing and dragging.
+// and the math channel and traces given in screen divisions; cursor drawing
+// and dragging.
 
 #pragma once
 
 #include "processing/cursors.h"
+#include "processing/mathchannel.h"
 #include "processing/traces.h"
 
 #include <QColor>
@@ -31,9 +33,12 @@ public:
     // is created.
     static void setDefaultSurfaceFormat();
 
-    // Voltage traces and spectrum traces (empty when a spectrum is not shown).
+    // Voltage traces, spectrum traces (empty when a spectrum is not shown)
+    // and the math trace (empty when off).
     void showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces,
-                    const std::array<processing::Trace, h6xx4::CHANNELS> &spectra);
+                    const std::array<processing::Trace, h6xx4::CHANNELS> &spectra, const processing::Trace &math);
+    // channel: 0..3, or processing::MATH_TRACE for the math channel (also
+    // in setChannelVisible()).
     void setChannelColor(int channel, const QColor &color);
     // Hides a channel's trace until it is enabled again, without waiting for
     // the next frame.
@@ -92,14 +97,16 @@ private:
 
     std::array<processing::Trace, h6xx4::CHANNELS> pendingTraces_;
     std::array<processing::Trace, h6xx4::CHANNELS> pendingSpectra_;
+    processing::Trace pendingMath_;
     bool tracesPending_ = false;
     std::array<ChannelBuffer, h6xx4::CHANNELS> channels_;
     std::array<ChannelBuffer, h6xx4::CHANNELS> spectra_;
+    ChannelBuffer math_;
     ChannelBuffer reference_;
     processing::Trace pendingReference_;
     bool referencePending_ = false;
-    std::array<QColor, h6xx4::CHANNELS> colors_;
-    std::array<bool, h6xx4::CHANNELS> visible_{true, true, true, true};
+    std::array<QColor, h6xx4::CHANNELS + 1> colors_;
+    std::array<bool, h6xx4::CHANNELS + 1> visible_{true, true, true, true, false};
 
     static constexpr int NO_MARKER = -1;
     static constexpr double MIN_ZOOM_WIDTH = 1e-3; // divisions; coinciding markers do not divide by zero

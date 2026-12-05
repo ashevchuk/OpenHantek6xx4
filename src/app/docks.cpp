@@ -70,11 +70,14 @@ ResultDocks addDocks(QMainWindow *window, SettingsModel *model)
     window->addDockWidget(Qt::RightDockWidgetArea, new HorizontalDock(model, window));
     auto *trigger = new TriggerDock(model, window);
     auto *spectrum = new SpectrumDock(model, window);
+    auto *math = new MathDock(model, window);
     window->addDockWidget(Qt::RightDockWidgetArea, trigger);
     window->addDockWidget(Qt::RightDockWidgetArea, spectrum);
-    // The spectrum settings share a tab with the trigger to keep the
-    // column short enough for small screens.
+    window->addDockWidget(Qt::RightDockWidgetArea, math);
+    // The spectrum and math settings share tabs with the trigger to keep
+    // the column short enough for small screens.
     window->tabifyDockWidget(trigger, spectrum);
+    window->tabifyDockWidget(spectrum, math);
     trigger->raise();
     // The right column keeps its full height; measurements go below the screen.
     window->setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
@@ -530,11 +533,95 @@ QString orDash(double v, const std::function<QString(double)> &format)
 
 } // namespace
 
+MathDock::MathDock(SettingsModel *model, QWidget *parent) : QDockWidget(tr("Math"), parent), model_(model)
+{
+    setObjectName("mathDock");
+    auto *layout = new QFormLayout;
+    auto *show = new QHBoxLayout;
+    enabled_ = new QCheckBox(tr("M"));
+    enabled_->setToolTip(tr("Show the math channel M"));
+    color_ = new ColorBox(model_->color(processing::MATH_TRACE));
+    color_->setToolTip(tr("Trace colour of M"));
+    show->addWidget(enabled_);
+    show->addWidget(color_);
+    show->addStretch(1);
+    layout->addRow(tr("Show"), show);
+    auto *function = new QHBoxLayout;
+    sourceA_ = new QComboBox;
+    sourceB_ = new QComboBox;
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        sourceA_->addItem(tr("CH%1").arg(ch + 1));
+        sourceB_->addItem(tr("CH%1").arg(ch + 1));
+    }
+    operation_ = new QComboBox;
+    for (int i = 0; i < processing::MATH_OPERATION_COUNT; i++)
+        operation_->addItem(QString::fromUtf8(processing::mathOperationSymbol(processing::MathOperation(i))));
+    operation_->setToolTip(tr("Sample by sample, of the volts at the probe tips; a quotient by 0 V repeats the "
+                              "previous one"));
+    function->addWidget(sourceA_, 1);
+    function->addWidget(operation_);
+    function->addWidget(sourceB_, 1);
+    layout->addRow(tr("M ="), function);
+    scale_ = new QComboBox;
+    scale_->setToolTip(tr("Scale of M; drag M on the left of the screen to move it up or down"));
+    for (double scale : processing::mathScales())
+        scale_->addItem(QString(), scale);
+    layout->addRow(tr("Scale"), scale_);
+    dockBody(this, layout);
+
+    connect(enabled_, &QCheckBox::toggled, this,
+            [this](bool on) { model_->edit([&](ScopeSettings &s) { s.math.enabled = on; }); });
+    connect(color_, &ColorBox::colorChanged, this,
+            [this](QColor c) { model_->setColor(processing::MATH_TRACE, c); });
+    connect(sourceA_, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (i >= 0)
+            model_->edit([&](ScopeSettings &s) { s.math.source_a = i; });
+    });
+    connect(sourceB_, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (i >= 0)
+            model_->edit([&](ScopeSettings &s) { s.math.source_b = i; });
+    });
+    connect(operation_, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (i >= 0)
+            model_->edit([&](ScopeSettings &s) { s.math.operation = processing::MathOperation(i); });
+    });
+    connect(scale_, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (i >= 0)
+            model_->edit([&](ScopeSettings &s) { s.math.scale = scale_->itemData(i).toDouble(); });
+    });
+    connect(model_, &SettingsModel::changed, this, &MathDock::updateFromModel);
+    connect(model_, &SettingsModel::colorsChanged, this, [this] {
+        QSignalBlocker block(color_);
+        color_->setColor(model_->color(processing::MATH_TRACE));
+    });
+    updateFromModel();
+}
+
+void MathDock::updateFromModel()
+{
+    const auto &m = model_->scope().math;
+    QSignalBlocker b1(enabled_), b2(sourceA_), b3(operation_), b4(sourceB_), b5(scale_);
+    enabled_->setChecked(m.enabled);
+    sourceA_->setCurrentIndex(m.source_a);
+    operation_->setCurrentIndex(int(m.operation));
+    sourceB_->setCurrentIndex(m.source_b);
+    const QString unit = QString::fromUtf8(processing::mathUnit(m.operation));
+    for (int i = 0; i < scale_->count(); i++)
+        scale_->setItemText(i, siFormat(scale_->itemData(i).toDouble(), unit) + tr("/div"));
+    // A stored scale between the steps shows the nearest step.
+    int nearest = 0;
+    for (int i = 1; i < scale_->count(); i++)
+        if (std::fabs(std::log(scale_->itemData(i).toDouble() / m.scale))
+            < std::fabs(std::log(scale_->itemData(nearest).toDouble() / m.scale)))
+            nearest = i;
+    scale_->setCurrentIndex(nearest);
+}
+
 MeasurementsDock::MeasurementsDock(SettingsModel *model, QWidget *parent)
     : QDockWidget(tr("Measurements"), parent), model_(model)
 {
     setObjectName("measurementsDock");
-    table_ = new QTableWidget(h6xx4::CHANNELS, Columns, this);
+    table_ = new QTableWidget(h6xx4::CHANNELS + 1, Columns, this); // the last row: math
     QStringList titles;
     for (const auto &c : COLUMNS)
         titles << tr(c.title);
@@ -554,7 +641,7 @@ MeasurementsDock::MeasurementsDock(SettingsModel *model, QWidget *parent)
                                                                     table_->horizontalHeaderItem(c)->text()));
         header->resizeSection(c, text + CELL_PADDING);
     }
-    for (int r = 0; r < h6xx4::CHANNELS; r++)
+    for (int r = 0; r <= processing::MATH_TRACE; r++)
         for (int c = 0; c < Columns; c++) {
             auto *item = new QTableWidgetItem;
             item->setTextAlignment(c == Channel ? Qt::AlignLeft | Qt::AlignVCenter : Qt::AlignRight | Qt::AlignVCenter);
@@ -591,18 +678,21 @@ void MeasurementsDock::updateColumns()
         table_->setColumnHidden(c, shown.isEmpty() ? !COLUMNS[c].shown : !shown.contains(COLUMNS[c].key));
 }
 
-void MeasurementsDock::showMeasurements(const std::array<processing::Measurements, h6xx4::CHANNELS> &all)
+void MeasurementsDock::showMeasurements(const std::array<processing::Measurements, h6xx4::CHANNELS> &all,
+                                        const processing::Measurements &math, processing::MathOperation operation)
 {
-    auto volts = [](double v) { return siFormat(v, "V", 4); };
     auto seconds = [](double v) { return siFormat(v, "s", 4); };
     auto percent = [](double v) { return QStringLiteral("%1 %").arg(v * 100, 0, 'f', 1); };
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
-        const auto &m = all[ch];
-        table_->setRowHidden(ch, !m.valid);
+    for (int row = 0; row <= processing::MATH_TRACE; row++) {
+        const bool isMath = row == processing::MATH_TRACE;
+        const auto &m = isMath ? math : all[row];
+        table_->setRowHidden(row, !m.valid);
         if (!m.valid)
             continue;
+        const QString unit = isMath ? QString::fromUtf8(processing::mathUnit(operation)) : QStringLiteral("V");
+        auto volts = [&unit](double v) { return siFormat(v, unit, 4); };
         QString text[Columns];
-        text[Channel] = tr("CH%1").arg(ch + 1) + (m.clipped ? tr(" (clipped)") : QString());
+        text[Channel] = (isMath ? tr("M") : tr("CH%1").arg(row + 1)) + (m.clipped ? tr(" (clipped)") : QString());
         text[Vpp] = volts(m.vpp);
         text[Min] = volts(m.vmin);
         text[Max] = volts(m.vmax);
@@ -619,7 +709,10 @@ void MeasurementsDock::showMeasurements(const std::array<processing::Measurement
         text[MinusDuty] = orDash(m.duty_negative, percent);
         text[Ac] = volts(m.ac);
         text[Rms] = volts(m.rms);
-        text[Dbv] = orDash(m.dbv, [](double v) { return QStringLiteral("%1").arg(v, 0, 'f', 1); });
+        // dBV only of volts.
+        text[Dbv] = unit == QStringLiteral("V")
+                        ? orDash(m.dbv, [](double v) { return QStringLiteral("%1").arg(v, 0, 'f', 1); })
+                        : QStringLiteral("–");
         text[Frequency] = orDash(m.frequency, [](double v) { return siFormat(v, "Hz", 5); });
         text[Period] = orDash(m.period, seconds);
         text[Duty] = orDash(m.duty, percent);
@@ -627,8 +720,8 @@ void MeasurementsDock::showMeasurements(const std::array<processing::Measurement
         text[MinusWidth] = orDash(m.pulse_negative, seconds);
         text[Thd] = orDash(m.thd, percent);
         for (int c = 0; c < Columns; c++)
-            table_->item(ch, c)->setText(text[c]);
-        table_->item(ch, Channel)->setForeground(model_->color(ch));
+            table_->item(row, c)->setText(text[c]);
+        table_->item(row, Channel)->setForeground(model_->color(row));
     }
 }
 
