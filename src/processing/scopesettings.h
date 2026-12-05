@@ -71,6 +71,10 @@ struct ScopeSettings {
     bool roll() const;
     double timebase_seconds() const;
 
+    // These settings with the display settings of display (inversion, view
+    // offset, interpolation, format, math, spectra): how a frame captured
+    // with these settings is shown now.
+    ScopeSettings with_display(const ScopeSettings &display) const;
     // Whether the device settings are the same (changes of the display only).
     bool sameDeviceSettings(const ScopeSettings &other) const;
     // Device settings: the trigger level becomes a screen code of the trigger

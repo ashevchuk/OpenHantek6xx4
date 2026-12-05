@@ -28,12 +28,14 @@ class QRadioButton;
 class QSpinBox;
 class QTableWidget;
 class MeasurementsDock;
+class RecorderDock;
 class SettingsModel;
 
 // The docks that are fed with every acquired frame.
 struct ResultDocks {
     MeasurementsDock *measurements;
     CursorDock *cursors;
+    RecorderDock *recorder;
 };
 
 // Adds all docks to the window; new docks are registered here.

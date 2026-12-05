@@ -61,6 +61,25 @@ h6xx4::Settings ScopeSettings::to_device() const
     return s;
 }
 
+ScopeSettings ScopeSettings::with_display(const ScopeSettings &display) const
+{
+    ScopeSettings s = *this;
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
+        s.channels[ch].invert = display.channels[ch].invert;
+    s.view_offset = display.view_offset;
+    s.interpolation = display.interpolation;
+    s.format = display.format;
+    s.xy_x = display.xy_x;
+    s.xy_y = display.xy_y;
+    s.math = display.math;
+    s.spectrum = display.spectrum;
+    s.spectrum_zero_divs = display.spectrum_zero_divs;
+    s.spectrum_db_per_div = display.spectrum_db_per_div;
+    s.spectrum_hz_per_div = display.spectrum_hz_per_div;
+    s.window_function = display.window_function;
+    return s;
+}
+
 bool ScopeSettings::sameDeviceSettings(const ScopeSettings &other) const
 {
     const auto a = to_device(), b = other.to_device();

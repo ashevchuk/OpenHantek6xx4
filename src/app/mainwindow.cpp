@@ -6,10 +6,12 @@
 #include "calibrationwizard.h"
 #include "docks.h"
 #include "format.h"
+#include "recorderdock.h"
 #include "scopewidget.h"
 #include "settingsmodel.h"
 
 #include "framefile.h"
+#include "settingsstore.h"
 
 #include <QAction>
 #include <QDir>
@@ -44,6 +46,7 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *
     auto docks = addDocks(this, model_);
     measurements_ = docks.measurements;
     cursors_ = docks.cursors;
+    recorder_ = docks.recorder;
     measurementTimer_.start();
 
     auto *fileToolbar = addToolBar(tr("File"));
@@ -138,6 +141,11 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *
     });
 
     connect(acquisition_, &Acquisition::autosetFinished, this, &MainWindow::applyAutoset);
+    connect(recorder_, &RecorderDock::playbackOpened, this, [this] {
+        runAction_->setChecked(false);
+        showingFile_ = true;
+    });
+    connect(recorder_, &RecorderDock::frameSelected, this, &MainWindow::showRecordedFrame);
     connect(model_, &SettingsModel::changed, this, [this] {
         acquisition_->setSettings(model_->scope());
         reanalyseStoppedFrame();
@@ -174,6 +182,8 @@ void MainWindow::setRunning(bool running)
         showingFile_ = false;
         statusBar()->clearMessage();
     }
+    if (running)
+        recorder_->pausePlayback();
     acquisition_->setRunning(running);
     updateRunAction();
 }
@@ -191,6 +201,24 @@ void MainWindow::updateRunAction()
     runAction_->setText(runAction_->isChecked() ? tr("Stop") : tr("Run"));
 }
 
+namespace {
+
+// What a frame file keeps of a frame on screen, stamped with the time now.
+storage::FrameFile frameFile(const Acquired &a)
+{
+    storage::FrameFile file;
+    file.frame = a.frame;
+    file.settings = a.settings;
+    file.serial = QString::fromStdString(a.device.serial);
+    file.fpgaVersion = a.device.fpga_version;
+    file.pcbVersion = QString::fromStdString(a.device.pcb_version);
+    file.offsetsCalibrated = a.offsetsCalibrated;
+    file.time = QDateTime::currentDateTime();
+    return file;
+}
+
+} // namespace
+
 void MainWindow::showAcquired()
 {
     auto latest = acquisition_->takeLatest();
@@ -198,6 +226,8 @@ void MainWindow::showAcquired()
     if (!latest || showingFile_)
         return;
     showFrame(latest, false);
+    if (recorder_->recording())
+        recorder_->addFrame(frameFile(*latest));
 
     framesInSecond_++;
     if (rateTimer_.elapsed() >= RATE_INTERVAL_MS) {
@@ -213,45 +243,15 @@ void MainWindow::showAcquired()
                             .arg(framesPerSecond_, 0, 'f', 1));
 }
 
-namespace {
-
-bool sameInversion(const processing::ScopeSettings &a, const processing::ScopeSettings &b)
-{
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
-        if (a.channels[ch].invert != b.channels[ch].invert)
-            return false;
-    return true;
-}
-
-} // namespace
-
 // A stopped frame follows the display settings (view offset, spectrum and
-// its scales); its samples and their volts stay those of the capture.
+// its scales, ...); its samples and their volts stay those of the capture.
 void MainWindow::reanalyseStoppedFrame()
 {
     if (!shown_ || runAction_->isChecked())
         return;
-    const auto &now = model_->scope();
-    auto s = shown_->settings;
-    if (s.spectrum == now.spectrum && s.window_function == now.window_function
-        && s.spectrum_db_per_div == now.spectrum_db_per_div && s.spectrum_hz_per_div == now.spectrum_hz_per_div
-        && s.view_offset == now.view_offset && s.interpolation == now.interpolation && sameInversion(s, now)
-        && s.math == now.math && s.spectrum_zero_divs == now.spectrum_zero_divs && s.format == now.format
-        && s.xy_x == now.xy_x && s.xy_y == now.xy_y)
+    auto s = shown_->settings.with_display(model_->scope());
+    if (scopeSettingsToMap(s) == scopeSettingsToMap(shown_->settings))
         return;
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
-        s.channels[ch].invert = now.channels[ch].invert;
-    s.view_offset = now.view_offset;
-    s.interpolation = now.interpolation;
-    s.math = now.math;
-    s.format = now.format;
-    s.xy_x = now.xy_x;
-    s.xy_y = now.xy_y;
-    s.spectrum = now.spectrum;
-    s.spectrum_zero_divs = now.spectrum_zero_divs;
-    s.window_function = now.window_function;
-    s.spectrum_db_per_div = now.spectrum_db_per_div;
-    s.spectrum_hz_per_div = now.spectrum_hz_per_div;
     auto a = analyse(shown_->frame, s, stoppedAnalyzer_);
     a->device = shown_->device;
     a->offsetsCalibrated = shown_->offsetsCalibrated;
@@ -375,16 +375,8 @@ void MainWindow::saveFrame()
                                   storage::FRAME_FILE_SUFFIX);
     if (path.isEmpty())
         return;
-    storage::FrameFile file;
-    file.frame = frame->frame;
-    file.settings = frame->settings;
-    file.serial = QString::fromStdString(frame->device.serial);
-    file.fpgaVersion = frame->device.fpga_version;
-    file.pcbVersion = QString::fromStdString(frame->device.pcb_version);
-    file.offsetsCalibrated = frame->offsetsCalibrated;
-    file.time = QDateTime::currentDateTime();
     try {
-        storage::saveFrameFile(path, file);
+        storage::saveFrameFile(path, frameFile(*frame));
         statusBar()->showMessage(tr("Saved %1").arg(path), FILE_MESSAGE_MS);
     } catch (const std::exception &e) {
         QMessageBox::warning(this, tr("Save frame"), QString::fromUtf8(e.what()));
@@ -439,4 +431,31 @@ void MainWindow::openFrame()
                                  .arg(QFileInfo(path).fileName(),
                                       QLocale().toString(file.time.toLocalTime(), QLocale::ShortFormat), file.serial,
                                       file.offsetsCalibrated ? QString() : tr(", offsets uncalibrated")));
+}
+
+void MainWindow::showRecordedFrame(const QString &path, int number, int count)
+{
+    storage::FrameFile file;
+    try {
+        file = storage::loadFrameFile(path);
+    } catch (const std::exception &e) {
+        recorder_->pausePlayback();
+        QMessageBox::warning(this, tr("Recording"), QString::fromUtf8(e.what()));
+        return;
+    }
+    auto settings = file.settings.with_display(model_->scope());
+    shown_.reset(); // not to be re-analysed while the settings change
+    if (!settings.sameDeviceSettings(model_->scope()))
+        model_->edit([&](processing::ScopeSettings &s) { s = settings; });
+    auto a = analyse(std::move(file.frame), settings, stoppedAnalyzer_);
+    a->device.serial = file.serial.toStdString();
+    a->device.fpga_version = uint16_t(file.fpgaVersion);
+    a->device.pcb_version = file.pcbVersion.toStdString();
+    a->offsetsCalibrated = file.offsetsCalibrated;
+    showFrame(a, true);
+    statusBar()->showMessage(tr("Recorded frame %1 of %2 (%3, %4)")
+                                 .arg(number)
+                                 .arg(count)
+                                 .arg(QFileInfo(path).fileName(),
+                                      QLocale().toString(file.time.toLocalTime(), QLocale::LongFormat)));
 }

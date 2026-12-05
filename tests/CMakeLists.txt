@@ -71,3 +71,7 @@ add_test(NAME processing_averager COMMAND test_averager)
 add_executable(test_math processing/test_math.cpp)
 target_link_libraries(test_math PRIVATE processing)
 add_test(NAME processing_math COMMAND test_math)
+
+add_executable(test_recording storage/test_recording.cpp)
+target_link_libraries(test_recording PRIVATE storage)
+add_test(NAME storage_recording COMMAND test_recording)

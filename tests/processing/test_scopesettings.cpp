@@ -130,6 +130,35 @@ int main()
         check(xy.xy_channels() == std::pair{-1, -1}, "no x-y while the y channel is off");
     }
 
+    // A captured frame shown with the display settings of now.
+    {
+        ScopeSettings captured, now;
+        captured.channels[0].vdiv = 3;
+        captured.timebase = 12;
+        now.channels[0].vdiv = 9;
+        now.channels[0].invert = true;
+        now.timebase = 20;
+        now.view_offset = 2.5;
+        now.interpolation = Interpolation::Step;
+        now.format = DisplayFormat::XYLines;
+        now.xy_x = 3;
+        now.xy_y = 2;
+        now.math.enabled = true;
+        now.spectrum[MATH_TRACE] = true;
+        now.spectrum_zero_divs[1] = -1;
+        now.spectrum_db_per_div = 5;
+        now.spectrum_hz_per_div = 100;
+        now.window_function = WindowFunction::Hann;
+        auto s = captured.with_display(now);
+        check(s.channels[0].vdiv == 3 && s.timebase == 12, "the device settings stay those of the capture");
+        check(s.channels[0].invert && s.view_offset == 2.5 && s.interpolation == Interpolation::Step
+                  && s.format == DisplayFormat::XYLines && s.xy_x == 3 && s.xy_y == 2 && s.math == now.math
+                  && s.spectrum == now.spectrum && s.spectrum_zero_divs == now.spectrum_zero_divs
+                  && s.spectrum_db_per_div == 5 && s.spectrum_hz_per_div == 100
+                  && s.window_function == WindowFunction::Hann,
+              "the display settings are those of now");
+    }
+
     std::printf("scope settings tests: %d failures\n", failures);
     return failures ? 1 : 0;
 }

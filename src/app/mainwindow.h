@@ -14,6 +14,7 @@ class Acquisition;
 struct Acquired;
 class CursorDock;
 class MeasurementsDock;
+class RecorderDock;
 class QAction;
 class QLabel;
 class ScopeWidget;
@@ -31,6 +32,9 @@ private:
     // MEASUREMENT_INTERVAL_MS unless now.
     void showFrame(const std::shared_ptr<const Acquired> &a, bool measurementsNow);
     void openFrame();
+    // Frame number of count of an open recording, shown with the display
+    // settings of now; the device settings follow the frame's.
+    void showRecordedFrame(const QString &path, int number, int count);
     void reanalyseStoppedFrame();
     void setReferenceFromScreen(int channel);
     void setReferenceFromFile();
@@ -50,6 +54,7 @@ private:
     ScopeWidget *scope_;
     MeasurementsDock *measurements_;
     CursorDock *cursors_;
+    RecorderDock *recorder_;
     QElapsedTimer measurementTimer_;
     QAction *runAction_;
     QLabel *deviceLabel_;

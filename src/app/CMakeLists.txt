@@ -7,6 +7,7 @@ qt_add_executable(openhantek6xx4
     format.cpp
     main.cpp
     mainwindow.cpp
+    recorderdock.cpp
     scopeview.cpp
     scopewidget.cpp
     settingsmodel.cpp

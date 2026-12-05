@@ -3,6 +3,7 @@
 #include "docks.h"
 
 #include "format.h"
+#include "recorderdock.h"
 #include "settingsmodel.h"
 #include "widgets/colorbox.h"
 
@@ -85,9 +86,12 @@ ResultDocks addDocks(QMainWindow *window, SettingsModel *model)
     auto *cursors = new CursorDock(model, window);
     window->addDockWidget(Qt::BottomDockWidgetArea, measurements);
     window->addDockWidget(Qt::BottomDockWidgetArea, cursors);
+    auto *recorder = new RecorderDock(window);
+    window->addDockWidget(Qt::BottomDockWidgetArea, recorder);
     window->tabifyDockWidget(measurements, cursors);
+    window->tabifyDockWidget(cursors, recorder);
     measurements->raise();
-    return {measurements, cursors};
+    return {measurements, cursors, recorder};
 }
 
 ChannelDock::ChannelDock(SettingsModel *model, QWidget *parent)
