@@ -75,3 +75,13 @@ add_test(NAME processing_math COMMAND test_math)
 add_executable(test_recording storage/test_recording.cpp)
 target_link_libraries(test_recording PRIVATE storage)
 add_test(NAME storage_recording COMMAND test_recording)
+
+add_executable(test_logic processing/test_logic.cpp)
+target_link_libraries(test_logic PRIVATE processing)
+add_test(NAME processing_logic COMMAND test_logic)
+
+if(SRD_FOUND)
+    add_executable(test_decode decode/test_decode.cpp)
+    target_link_libraries(test_decode PRIVATE decode)
+    add_test(NAME decode_protocols COMMAND test_decode)
+endif()
