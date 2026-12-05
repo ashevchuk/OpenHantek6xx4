@@ -14,6 +14,9 @@ namespace {
 constexpr int RECONNECT_INTERVAL_MS = 1000;
 constexpr int IDLE_POLL_MS = 20;
 constexpr int STATUS_POLL_MS = 3; // the SDK polls every 3 ms
+// Waits shorter than this are not reported, so that the state does not
+// flicker between waiting and triggered on every frame of a frequent trigger.
+constexpr auto WAIT_SHOWN_AFTER = std::chrono::milliseconds(300);
 // After relays and offset DACs change the input drifts for a while; the
 // capture armed by configure() records that drift and is discarded.
 constexpr int FRONTEND_SETTLE_MS = 200;
@@ -222,10 +225,11 @@ void Acquisition::captureFrame()
     device_->rearm(deviceSettings_);
     unsigned int status;
     bool waiting = false;
+    const auto start = std::chrono::steady_clock::now();
     while (!((status = device_->read_status()) & h6xx4::STATUS_READY)) {
         if (interrupted())
             return;
-        if (!waiting && !deviceSettings_.auto_sweep) {
+        if (!waiting && !deviceSettings_.auto_sweep && std::chrono::steady_clock::now() - start >= WAIT_SHOWN_AFTER) {
             setState("Waiting for trigger");
             waiting = true;
         }
