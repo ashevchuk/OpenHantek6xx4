@@ -68,6 +68,7 @@ void SettingsModel::load(QSettings &store)
     selectedCursor_ = std::clamp(store.value("view/selectedCursor", selectedCursor_).toInt(), 0,
                                  processing::CURSOR_COUNT - 1);
     zoom_ = store.value("view/zoom", zoom_).toBool();
+    shownMeasurements_ = store.value("view/measurements").toStringList();
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
         QColor c(store.value(QStringLiteral("view/color%1").arg(ch + 1)).toString());
         if (c.isValid())
@@ -84,6 +85,8 @@ void SettingsModel::save(QSettings &store) const
     saveCursors(store, cursors_);
     store.setValue("view/selectedCursor", selectedCursor_);
     store.setValue("view/zoom", zoom_);
+    if (!shownMeasurements_.isEmpty())
+        store.setValue("view/measurements", shownMeasurements_);
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
         store.setValue(QStringLiteral("view/color%1").arg(ch + 1), colors_[ch].name(QColor::HexRgb));
 }

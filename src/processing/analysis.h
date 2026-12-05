@@ -39,13 +39,20 @@ const char *windowFunctionName(WindowFunction w);
 
 // Values in volts, seconds, hertz; NaN where a value cannot be measured
 // (no full cycle, no signal).
+// Values that do not apply (no edges, no periods) are NaN.
 struct Measurements {
     bool valid = false;   // the channel has samples
     bool clipped = false; // samples at the ends of the ADC range
     double vmin = 0, vmax = 0, vpp = 0; // of the part on screen
     double dc = 0, ac = 0, rms = 0, dbv = 0;
     double frequency = 0, period = 0;
-    double pulse_positive = 0, pulse_negative = 0, duty = 0;
+    double pulse_positive = 0, pulse_negative = 0, duty = 0, duty_negative = 0;
+    // State levels of the part on screen: the most frequent value in the
+    // upper and the lower half between min and max (IEEE 181).
+    double top = 0, base = 0, amplitude = 0, middle = 0;
+    double overshoot_positive = 0, overshoot_negative = 0; // of the amplitude
+    double rise = 0, fall = 0; // 10 % to 90 % of the amplitude, mean over the record's edges
+    double cycle_mean = 0;     // over whole periods between rising edges
     double thd = 0;
     // Spectrum in dBV per bin from 0 Hz up, bin width spectrum_interval Hz.
     std::vector<double> spectrum;

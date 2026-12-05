@@ -10,6 +10,7 @@
 #include "processing/scopesettings.h"
 
 #include <QColor>
+#include <QStringList>
 #include <QObject>
 
 #include <array>
@@ -42,6 +43,9 @@ public:
     // Whether the magnified view of the range between the markers is shown.
     bool zoom() const { return zoom_; }
     void setZoom(bool zoom);
+    // Keys of the measurement columns shown; empty for the default set.
+    QStringList shownMeasurements() const { return shownMeasurements_; }
+    void setShownMeasurements(const QStringList &keys) { shownMeasurements_ = keys; }
 
     void load(QSettings &store);
     void save(QSettings &store) const;
@@ -58,4 +62,5 @@ private:
     processing::Cursors cursors_ = processing::defaultCursors();
     int selectedCursor_ = processing::MARKERS;
     bool zoom_ = false;
+    QStringList shownMeasurements_;
 };

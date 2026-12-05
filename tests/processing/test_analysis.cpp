@@ -118,16 +118,61 @@ int main()
     m = analyzer.analyze(shortSine, input(shortRate, 4096))[0];
     near(m.frequency, 1000, 1000 * 0.001, "sine frequency, 3.3 periods");
 
+    // Edges and levels: 1 kHz between 0 and 2 V, rising in 10 us and falling
+    // in 20 us, 0.2 V overshoot for 5 us after the rise and 0.1 V
+    // undershoot for 5 us after the fall.
+    {
+        auto trapezoid = [](double t) {
+            double p = std::fmod(t * 1000, 1.0) * 1000; // microseconds into the period
+            if (p < 10)
+                return 0.2 * p;
+            if (p < 15)
+                return 2.2;
+            if (p < 500)
+                return 2.0;
+            if (p < 520)
+                return 2.0 - 0.1 * (p - 500);
+            if (p < 525)
+                return -0.1;
+            return 0.0;
+        };
+        auto edges = frame(rate, n, trapezoid);
+        m = analyzer.analyze(edges, input(rate, n))[0];
+        near(m.top, 2.0, lsb, "top");
+        near(m.base, 0.0, lsb, "base");
+        near(m.amplitude, 2.0, 2 * lsb, "amplitude");
+        near(m.middle, 1.0, lsb, "middle");
+        near(m.overshoot_positive, 0.1, 0.02, "positive overshoot");
+        near(m.overshoot_negative, 0.05, 0.02, "negative overshoot");
+        near(m.rise, 8e-6, 0.5e-6, "rise time 10-90 %");
+        near(m.fall, 16e-6, 0.5e-6, "fall time 90-10 %");
+        near(m.duty + m.duty_negative, 1, 1e-12, "duty cycles add up");
+        double mean = 0;
+        for (int i = 0; i < 1000; i++)
+            mean += trapezoid(i / rate);
+        near(m.cycle_mean, mean / 1000, lsb, "cycle mean");
+    }
+
     // DC only: no frequency, no pulses.
     auto dc = frame(rate, n, [](double) { return 1.0; });
     m = analyzer.analyze(dc, input(rate, n))[0];
     near(m.dc, 1.0, lsb, "DC level");
     near(m.vpp, 0, 1e-12, "DC Vpp");
     check(std::isnan(m.duty) && std::isnan(m.pulse_positive), "DC has no pulses");
+    check(std::isnan(m.rise) && std::isnan(m.fall) && std::isnan(m.cycle_mean) && std::isnan(m.overshoot_positive),
+          "DC has no edges, periods or overshoot");
 
     // Clipping.
     auto clipped = frame(rate, n, [](double t) { return 10 * std::sin(2 * PI * 1000 * t); });
     check(analyzer.analyze(clipped, input(rate, n))[0].clipped, "clipped signal flagged");
+
+    // A single edge in the record: no frequency (the spectrum's first bin
+    // is the record length, not a period of the signal).
+    {
+        auto edge = frame(rate, 4096, [](double t) { return t > 2048e-6 ? 2.0 : 0.0; });
+        auto e = analyzer.analyze(edge, input(rate, 4096))[0];
+        check(std::isnan(e.frequency) && std::isnan(e.period), "single edge: no frequency: " + std::to_string(e.frequency));
+    }
 
     // Vmin/Vmax only of the part on screen: a step after the screen.
     auto step = frame(rate, 4096, [](double t) { return t > 3500e-6 ? 2.0 : 0.0; });

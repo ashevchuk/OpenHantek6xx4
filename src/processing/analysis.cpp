@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <memory>
+#include <tuple>
 
 namespace processing {
 
@@ -16,6 +18,8 @@ namespace {
 constexpr double NaN = std::numeric_limits<double>::quiet_NaN();
 constexpr double PI = 3.14159265358979323846;
 constexpr double HYSTERESIS = 0.1; // of the swing, around the mid level
+constexpr double MIN_PERIODS_IN_RECORD = 1.5; // for a frequency
+constexpr double RISE_LOW = 0.1, RISE_HIGH = 0.9; // of the amplitude, for rise and fall times
 constexpr double EDGE_AGREEMENT_BINS = 1.5; // edge frequency within this many spectrum bins of the peak
 
 struct FftwFree {
@@ -96,6 +100,49 @@ double meanGap(const std::vector<double> &from, const std::vector<double> &to)
             break;
         sum += to[j] - f;
         n++;
+    }
+    return n ? sum / n : NaN;
+}
+
+// The most frequent value of each half between lo and hi of v[first..last].
+std::pair<double, double> stateLevels(const std::vector<double> &v, long first, long last, double lo, double hi)
+{
+    const double mid = (lo + hi) / 2;
+    std::map<double, int> lower, upper;
+    for (long i = first; i <= last; i++)
+        (v[size_t(i)] < mid ? lower : upper)[v[size_t(i)]]++;
+    auto mode = [](const std::map<double, int> &h, double fallback) {
+        auto best = std::max_element(h.begin(), h.end(), [](const auto &a, const auto &b) { return a.second < b.second; });
+        return best == h.end() ? fallback : best->first;
+    };
+    return {mode(lower, lo), mode(upper, hi)};
+}
+
+// Position between samples i - 1 and i where v crosses level.
+double crossing(const std::vector<double> &v, size_t i, double level)
+{
+    double a = v[i - 1], b = v[i];
+    return double(i - 1) + (b != a ? (level - a) / (b - a) : 0.0);
+}
+
+// Mean samples from crossing low to crossing high (rising) or from high to
+// low (falling); a transition counts only when it does not turn back first.
+double meanTransition(const std::vector<double> &v, double low, double high, bool rising)
+{
+    double start = NaN, sum = 0;
+    int n = 0;
+    const double from = rising ? low : high, to = rising ? high : low;
+    auto beyond = [rising](double x, double level) { return rising ? x >= level : x <= level; };
+    for (size_t i = 1; i < v.size(); i++) {
+        if (!beyond(v[i - 1], from) && beyond(v[i], from))
+            start = crossing(v, i, from);
+        if (beyond(v[i - 1], from) && !beyond(v[i], from))
+            start = NaN; // turned back
+        if (!std::isnan(start) && !beyond(v[i - 1], to) && beyond(v[i], to)) {
+            sum += crossing(v, i, to) - start;
+            n++;
+            start = NaN;
+        }
     }
     return n ? sum / n : NaN;
 }
@@ -241,6 +288,17 @@ std::array<Measurements, h6xx4::CHANNELS> Analyzer::analyze(const h6xx4::Frame &
         m.vmin = *mn;
         m.vmax = *mx;
         m.vpp = m.vmax - m.vmin;
+        std::tie(m.base, m.top) = stateLevels(v, first, last, m.vmin, m.vmax);
+        m.amplitude = m.top - m.base;
+        m.middle = (m.top + m.base) / 2;
+        m.overshoot_positive = m.overshoot_negative = m.rise = m.fall = NaN;
+        if (m.amplitude > 0) {
+            m.overshoot_positive = (m.vmax - m.top) / m.amplitude;
+            m.overshoot_negative = (m.base - m.vmin) / m.amplitude;
+            const double low = m.base + RISE_LOW * m.amplitude, high = m.base + RISE_HIGH * m.amplitude;
+            m.rise = meanTransition(v, low, high, true) * interval;
+            m.fall = meanTransition(v, low, high, false) * interval;
+        }
 
         // DC, AC rms and the windowed AC part for the DFT.
         double dc = 0;
@@ -348,6 +406,10 @@ std::array<Measurements, h6xx4::CHANNELS> Analyzer::analyze(const h6xx4::Frame &
             if (std::fabs(edge - pF) <= EDGE_AGREEMENT_BINS * m.spectrum_interval)
                 m.frequency = edge;
         }
+        // The record must hold more than one period: the spectrum's first
+        // bins come from the record length itself.
+        if (m.frequency * sampleCount * interval < MIN_PERIODS_IN_RECORD)
+            m.frequency = 0;
         m.period = m.frequency > 0 ? 1.0 / m.frequency : NaN;
         if (m.frequency <= 0)
             m.frequency = NaN;
@@ -364,15 +426,27 @@ std::array<Measurements, h6xx4::CHANNELS> Analyzer::analyze(const h6xx4::Frame &
                 m.thd = sqrt(pn / p1);
         }
 
-        m.pulse_positive = m.pulse_negative = m.duty = NaN;
+        m.cycle_mean = NaN;
+        if (c.rising.size() >= 2) {
+            auto from = size_t(std::ceil(c.rising.front())), to = size_t(std::ceil(c.rising.back()));
+            double sum = 0;
+            for (size_t i = from; i < to; i++)
+                sum += v[i];
+            if (to > from)
+                m.cycle_mean = sum / double(to - from);
+        }
+
+        m.pulse_positive = m.pulse_negative = m.duty = m.duty_negative = NaN;
         if (hi - lo > 0) {
             double pos = meanGap(c.rising, c.falling), neg = meanGap(c.falling, c.rising);
             if (!std::isnan(pos))
                 m.pulse_positive = pos * interval;
             if (!std::isnan(neg))
                 m.pulse_negative = neg * interval;
-            if (!std::isnan(pos) && !std::isnan(neg))
+            if (!std::isnan(pos) && !std::isnan(neg)) {
                 m.duty = pos / (pos + neg);
+                m.duty_negative = 1 - m.duty;
+            }
         }
     }
     return out;

@@ -130,6 +130,7 @@ public:
     void showMeasurements(const std::array<processing::Measurements, h6xx4::CHANNELS> &m);
 
 private:
+    void updateColumns();
     SettingsModel *model_;
     QTableWidget *table_;
 };

@@ -18,6 +18,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMainWindow>
+#include <QMenu>
 #include <QRadioButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
@@ -476,7 +477,44 @@ void SpectrumDock::updateFromModel()
 
 namespace {
 
-enum Column { Channel, Vpp, Min, Max, Dc, Ac, Rms, Dbv, Frequency, Period, Duty, PlusWidth, MinusWidth, Thd, Columns };
+enum Column {
+    Channel, Vpp, Min, Max, Top, Base, Middle, Amplitude, Dc, CycleMean, Ac, Rms, Dbv, PlusOvershoot, MinusOvershoot,
+    Frequency, Period, Rise, Fall, Duty, MinusDuty, PlusWidth, MinusWidth, Thd, Columns
+};
+
+struct ColumnInfo {
+    const char *key; // stored in the settings
+    const char *title;
+    bool shown;      // by default
+};
+
+// Titles are translated where they are used.
+const ColumnInfo COLUMNS[Columns] = {
+    {"channel", QT_TRANSLATE_NOOP("MeasurementsDock", "Channel"), true},
+    {"vpp", QT_TRANSLATE_NOOP("MeasurementsDock", "Vpp"), true},
+    {"min", QT_TRANSLATE_NOOP("MeasurementsDock", "Min"), true},
+    {"max", QT_TRANSLATE_NOOP("MeasurementsDock", "Max"), true},
+    {"top", QT_TRANSLATE_NOOP("MeasurementsDock", "Top"), false},
+    {"base", QT_TRANSLATE_NOOP("MeasurementsDock", "Base"), false},
+    {"middle", QT_TRANSLATE_NOOP("MeasurementsDock", "Middle"), false},
+    {"amplitude", QT_TRANSLATE_NOOP("MeasurementsDock", "Amplitude"), true},
+    {"dc", QT_TRANSLATE_NOOP("MeasurementsDock", "DC"), true},
+    {"cycleMean", QT_TRANSLATE_NOOP("MeasurementsDock", "Cycle mean"), false},
+    {"acRms", QT_TRANSLATE_NOOP("MeasurementsDock", "AC rms"), true},
+    {"rms", QT_TRANSLATE_NOOP("MeasurementsDock", "RMS"), true},
+    {"dbv", QT_TRANSLATE_NOOP("MeasurementsDock", "dBV"), true},
+    {"overshoot", QT_TRANSLATE_NOOP("MeasurementsDock", "+Overshoot"), false},
+    {"undershoot", QT_TRANSLATE_NOOP("MeasurementsDock", "−Overshoot"), false},
+    {"frequency", QT_TRANSLATE_NOOP("MeasurementsDock", "Frequency"), true},
+    {"period", QT_TRANSLATE_NOOP("MeasurementsDock", "Period"), true},
+    {"rise", QT_TRANSLATE_NOOP("MeasurementsDock", "Rise"), true},
+    {"fall", QT_TRANSLATE_NOOP("MeasurementsDock", "Fall"), true},
+    {"duty", QT_TRANSLATE_NOOP("MeasurementsDock", "Duty"), true},
+    {"negativeDuty", QT_TRANSLATE_NOOP("MeasurementsDock", "−Duty"), false},
+    {"positiveWidth", QT_TRANSLATE_NOOP("MeasurementsDock", "+Width"), true},
+    {"negativeWidth", QT_TRANSLATE_NOOP("MeasurementsDock", "−Width"), true},
+    {"thd", QT_TRANSLATE_NOOP("MeasurementsDock", "THD"), true},
+};
 
 QString orDash(double v, const std::function<QString(double)> &format)
 {
@@ -490,9 +528,10 @@ MeasurementsDock::MeasurementsDock(SettingsModel *model, QWidget *parent)
 {
     setObjectName("measurementsDock");
     table_ = new QTableWidget(h6xx4::CHANNELS, Columns, this);
-    table_->setHorizontalHeaderLabels({tr("Channel"), tr("Vpp"), tr("Min"), tr("Max"), tr("DC"), tr("AC rms"),
-                                       tr("RMS"), tr("dBV"), tr("Frequency"), tr("Period"), tr("Duty"),
-                                       tr("+Width"), tr("−Width"), tr("THD")});
+    QStringList titles;
+    for (const auto &c : COLUMNS)
+        titles << tr(c.title);
+    table_->setHorizontalHeaderLabels(titles);
     table_->verticalHeader()->hide();
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table_->setSelectionMode(QAbstractItemView::NoSelection);
@@ -515,6 +554,34 @@ MeasurementsDock::MeasurementsDock(SettingsModel *model, QWidget *parent)
             table_->setItem(r, c, item);
         }
     setWidget(table_);
+
+    // The header's context menu shows and hides measurements.
+    header->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(header, &QWidget::customContextMenuRequested, this, [this, header](const QPoint &pos) {
+        QMenu menu;
+        for (int c = Channel + 1; c < Columns; c++) {
+            auto *action = menu.addAction(tr(COLUMNS[c].title));
+            action->setCheckable(true);
+            action->setChecked(!table_->isColumnHidden(c));
+            connect(action, &QAction::toggled, this, [this, c](bool on) {
+                table_->setColumnHidden(c, !on);
+                QStringList shown;
+                for (int k = Channel + 1; k < Columns; k++)
+                    if (!table_->isColumnHidden(k))
+                        shown << COLUMNS[k].key;
+                model_->setShownMeasurements(shown);
+            });
+        }
+        menu.exec(header->mapToGlobal(pos));
+    });
+    updateColumns();
+}
+
+void MeasurementsDock::updateColumns()
+{
+    const QStringList shown = model_->shownMeasurements();
+    for (int c = Channel + 1; c < Columns; c++)
+        table_->setColumnHidden(c, shown.isEmpty() ? !COLUMNS[c].shown : !shown.contains(COLUMNS[c].key));
 }
 
 void MeasurementsDock::showMeasurements(const std::array<processing::Measurements, h6xx4::CHANNELS> &all)
@@ -532,7 +599,17 @@ void MeasurementsDock::showMeasurements(const std::array<processing::Measurement
         text[Vpp] = volts(m.vpp);
         text[Min] = volts(m.vmin);
         text[Max] = volts(m.vmax);
+        text[Top] = volts(m.top);
+        text[Base] = volts(m.base);
+        text[Middle] = volts(m.middle);
+        text[Amplitude] = volts(m.amplitude);
         text[Dc] = volts(m.dc);
+        text[CycleMean] = orDash(m.cycle_mean, volts);
+        text[PlusOvershoot] = orDash(m.overshoot_positive, percent);
+        text[MinusOvershoot] = orDash(m.overshoot_negative, percent);
+        text[Rise] = orDash(m.rise, seconds);
+        text[Fall] = orDash(m.fall, seconds);
+        text[MinusDuty] = orDash(m.duty_negative, percent);
         text[Ac] = volts(m.ac);
         text[Rms] = volts(m.rms);
         text[Dbv] = orDash(m.dbv, [](double v) { return QStringLiteral("%1").arg(v, 0, 'f', 1); });
