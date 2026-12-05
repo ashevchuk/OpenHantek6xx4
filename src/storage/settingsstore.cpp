@@ -14,6 +14,7 @@ namespace {
 constexpr int FORMAT_VERSION = 1;
 
 const char *SWEEP_NAMES[] = {"auto", "normal", "single"};
+const char *PULSE_CONDITION_NAMES[] = {"equal", "notEqual", "longer", "shorter"};
 
 // A QVariantMap with the QSettings interface; keys are "group/key" in both.
 struct ReadMap {
@@ -97,6 +98,16 @@ processing::ScopeSettings loadScope(Store &store)
     s.trigger_falling = t.value("slope", "rising").toString() == "falling";
     s.trigger_volts = t.value("level", s.trigger_volts).toDouble();
     s.trigger_position = std::clamp(t.value("position", s.trigger_position).toInt(), 0, 100);
+    s.trigger_type = t.value("type", "edge").toString() == "pulse" ? processing::TriggerType::PulseWidth
+                                                                   : processing::TriggerType::Edge;
+    double width = t.value("pulseWidth", s.pulse_width).toDouble();
+    if (width > 0)
+        s.pulse_width = width;
+    QString condition = t.value("pulseCondition", "equal").toString();
+    for (int i = 0; i < 4; i++)
+        if (condition == PULSE_CONDITION_NAMES[i])
+            s.pulse_condition = uint8_t(i);
+    s.pulse_positive = t.value("pulsePolarity", "positive").toString() != "negative";
     QString sweep = t.value("sweep", "auto").toString();
     for (int i = 0; i < 3; i++)
         if (sweep == SWEEP_NAMES[i])
@@ -139,6 +150,10 @@ void saveScope(Store &store, const processing::ScopeSettings &s)
     t.setValue("level", s.trigger_volts);
     t.setValue("position", s.trigger_position);
     t.setValue("sweep", SWEEP_NAMES[static_cast<int>(s.sweep)]);
+    t.setValue("type", s.trigger_type == processing::TriggerType::PulseWidth ? "pulse" : "edge");
+    t.setValue("pulseWidth", s.pulse_width);
+    t.setValue("pulseCondition", PULSE_CONDITION_NAMES[s.pulse_condition & 3]);
+    t.setValue("pulsePolarity", s.pulse_positive ? "positive" : "negative");
     auto sp = group(store, "spectrum");
     sp.setValue("dbPerDiv", s.spectrum_db_per_div);
     sp.setValue("hzPerDiv", s.spectrum_hz_per_div);

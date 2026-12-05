@@ -261,8 +261,27 @@ TriggerDock::TriggerDock(SettingsModel *model, QWidget *parent)
     source_ = new QComboBox;
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
         source_->addItem(tr("CH%1").arg(ch + 1));
+    type_ = new QComboBox;
+    type_->addItems({tr("Edge"), tr("Pulse width")});
+    type_->setToolTip(tr("Pulse width: triggers at the end of a pulse whose width meets the condition"));
     slope_ = new QComboBox;
     slope_->addItems({tr("Rising"), tr("Falling")});
+    polarity_ = new QComboBox;
+    polarity_->addItems({tr("Positive"), tr("Negative")});
+    polarity_->setToolTip(tr("A positive pulse is high between a rising and a falling edge"));
+    condition_ = new QComboBox;
+    condition_->addItems({tr("= width (±5 %)"), tr("≠ width"), tr("> width"), tr("< width")});
+    width_ = new QDoubleSpinBox;
+    width_->setDecimals(3);
+    width_->setRange(0.001, 999.999);
+    width_->setKeyboardTracking(false);
+    width_->setToolTip(tr("Pulse width, in steps of 8 ns"));
+    widthUnit_ = new QComboBox;
+    for (auto [name, seconds] : {std::pair{"ns", 1e-9}, {"µs", 1e-6}, {"ms", 1e-3}, {"s", 1.0}})
+        widthUnit_->addItem(QString::fromUtf8(name), seconds);
+    widthRow_ = new QHBoxLayout;
+    widthRow_->addWidget(width_, 1);
+    widthRow_->addWidget(widthUnit_);
     level_ = new QDoubleSpinBox;
     level_->setSuffix(tr(" V"));
     level_->setDecimals(3);
@@ -273,10 +292,16 @@ TriggerDock::TriggerDock(SettingsModel *model, QWidget *parent)
     position_->setSuffix(tr(" %"));
     position_->setToolTip(tr("Part of the record before the trigger"));
 
-    auto *layout = new QFormLayout;
+    auto *layout = layout_ = new QFormLayout;
     layout->addRow(tr("Mode"), sweep_);
     layout->addRow(tr("Source"), source_);
+    layout->addRow(tr("Type"), type_);
     layout->addRow(tr("Slope"), slope_);
+    pulseRow_ = new QHBoxLayout;
+    pulseRow_->addWidget(polarity_);
+    pulseRow_->addWidget(condition_, 1);
+    layout->addRow(tr("Pulse"), pulseRow_);
+    layout->addRow(tr("Width"), widthRow_);
     layout->addRow(tr("Level"), level_);
     layout->addRow(tr("Position"), position_);
     dockBody(this, layout);
@@ -293,6 +318,24 @@ TriggerDock::TriggerDock(SettingsModel *model, QWidget *parent)
         if (i >= 0)
             model_->edit([&](ScopeSettings &s) { s.trigger_falling = i == 1; });
     });
+    connect(type_, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (i >= 0)
+            model_->edit([&](ScopeSettings &s) { s.trigger_type = processing::TriggerType(i); });
+    });
+    connect(polarity_, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (i >= 0)
+            model_->edit([&](ScopeSettings &s) { s.pulse_positive = i == 0; });
+    });
+    connect(condition_, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (i >= 0)
+            model_->edit([&](ScopeSettings &s) { s.pulse_condition = uint8_t(i); });
+    });
+    auto applyWidth = [this] {
+        double seconds = width_->value() * widthUnit_->currentData().toDouble();
+        model_->edit([&](ScopeSettings &s) { s.pulse_width = seconds; });
+    };
+    connect(width_, &QDoubleSpinBox::valueChanged, this, applyWidth);
+    connect(widthUnit_, &QComboBox::currentIndexChanged, this, applyWidth);
     connect(level_, &QDoubleSpinBox::valueChanged, this,
             [this](double v) { model_->edit([&](ScopeSettings &s) { s.trigger_volts = v; }); });
     connect(position_, &QSpinBox::valueChanged, this,
@@ -305,9 +348,23 @@ void TriggerDock::updateFromModel()
 {
     const auto &s = model_->scope();
     QSignalBlocker b1(sweep_), b2(source_), b3(slope_), b4(level_), b5(position_);
+    QSignalBlocker b6(type_), b7(polarity_), b8(condition_), b9(width_), b10(widthUnit_);
     sweep_->setCurrentIndex(int(s.sweep));
     source_->setCurrentIndex(s.trigger_source);
     slope_->setCurrentIndex(s.trigger_falling ? 1 : 0);
+    const bool pulse = s.trigger_type == processing::TriggerType::PulseWidth;
+    type_->setCurrentIndex(int(s.trigger_type));
+    layout_->setRowVisible(slope_, !pulse);
+    layout_->setRowVisible(pulseRow_, pulse);
+    layout_->setRowVisible(widthRow_, pulse);
+    polarity_->setCurrentIndex(s.pulse_positive ? 0 : 1);
+    condition_->setCurrentIndex(s.pulse_condition);
+    // The largest unit that keeps the number at 1 or more.
+    int unit = widthUnit_->count() - 1;
+    while (unit > 0 && s.pulse_width < widthUnit_->itemData(unit).toDouble())
+        unit--;
+    widthUnit_->setCurrentIndex(unit);
+    width_->setValue(s.pulse_width / widthUnit_->itemData(unit).toDouble());
     // The level spans the trigger source's screen, in steps of one screen code.
     double perCode = s.volts_per_div(s.trigger_source) / h6xx4::CODES_PER_DIV;
     int zero = s.channels[s.trigger_source].zero_code;

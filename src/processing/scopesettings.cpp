@@ -41,6 +41,12 @@ h6xx4::Settings ScopeSettings::to_device() const
     s.timebase = static_cast<uint8_t>(timebase);
     s.auto_sweep = sweep == Sweep::Auto;
     s.slope = trigger_falling ? 1 : 0;
+    if (trigger_type == TriggerType::PulseWidth) {
+        double ns = std::round(pulse_width * 1e9);
+        s.pulse_width_ns = static_cast<uint64_t>(std::clamp(ns, double(h6xx4::PULSE_TICK_NS), double(h6xx4::PULSE_MAX_NS)));
+        s.pulse_condition = pulse_condition;
+        s.pulse_positive = pulse_positive;
+    }
     s.trigger_source = static_cast<uint8_t>(trigger_source);
     const auto &src = channels[trigger_source];
     double code = s.level[trigger_source]

@@ -74,6 +74,23 @@ int main()
     check(v.to_device().trigger_level == 95, "and back to the same screen code");
     check(std::fabs(v.trigger_divs() - (95 - 128) / 31.0) < 1e-12, "trigger position as the device places it");
 
+    // Pulse-width trigger: seconds to nanoseconds; edge trigger: no width.
+    {
+        ScopeSettings p;
+        check(p.to_device().pulse_width_ns == 0, "edge trigger has no pulse width");
+        p.trigger_type = TriggerType::PulseWidth;
+        p.pulse_width = 0.1;
+        p.pulse_condition = h6xx4::PULSE_LONGER;
+        p.pulse_positive = false;
+        auto d = p.to_device();
+        check(d.pulse_width_ns == 100'000'000 && d.pulse_condition == h6xx4::PULSE_LONGER && !d.pulse_positive,
+              "pulse width, condition and polarity");
+        p.pulse_width = 1e-12;
+        check(p.to_device().pulse_width_ns == h6xx4::PULSE_TICK_NS, "pulse width at least one tick");
+        p.pulse_width = 1e3;
+        check(p.to_device().pulse_width_ns == h6xx4::PULSE_MAX_NS, "pulse width at most the 32-bit bound");
+    }
+
     std::printf("scope settings tests: %d failures\n", failures);
     return failures ? 1 : 0;
 }

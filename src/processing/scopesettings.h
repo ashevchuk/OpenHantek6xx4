@@ -15,6 +15,7 @@
 namespace processing {
 
 enum class Sweep { Auto, Normal, Single };
+enum class TriggerType { Edge, PulseWidth };
 
 struct ChannelSettings {
     bool enabled = false;
@@ -33,6 +34,10 @@ struct ScopeSettings {
     bool peak_detect = false;
     int trigger_source = 0;
     bool trigger_falling = false;
+    TriggerType trigger_type = TriggerType::Edge;
+    double pulse_width = 1e-3; // seconds; the trigger point is the end of the pulse
+    uint8_t pulse_condition = h6xx4::PULSE_EQUAL;
+    bool pulse_positive = true;
     double trigger_volts = 0; // at the probe tip
     int trigger_position = 50; // percent of the record before the trigger
     Sweep sweep = Sweep::Auto;

@@ -19,6 +19,8 @@ class CursorDock;
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
+class QFormLayout;
+class QHBoxLayout;
 class QLabel;
 class QMainWindow;
 class QRadioButton;
@@ -86,9 +88,17 @@ private:
     void updateFromModel();
 
     SettingsModel *model_;
+    QFormLayout *layout_;
     QComboBox *sweep_;
     QComboBox *source_;
+    QComboBox *type_;
     QComboBox *slope_;
+    QComboBox *polarity_;
+    QComboBox *condition_;
+    QDoubleSpinBox *width_;
+    QComboBox *widthUnit_;
+    QHBoxLayout *pulseRow_;
+    QHBoxLayout *widthRow_;
     QDoubleSpinBox *level_;
     QSpinBox *position_;
 };

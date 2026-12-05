@@ -619,7 +619,24 @@ std::vector<Command> build_configure(const Settings &s, const Calibration &cal,
     cmd_gain_calibration(add_cmd(cmds, 0), cal.gains.data(), s, mode);
     cmd_trigger_level(add_cmd(cmds, 0), s.trigger_level);
 
-    cmd_bytes(add_cmd(cmds, 0), {0x11, 0, 0, s.slope, 1, 0});
+    if (s.pulse_width_ns) {
+        // As the Windows driver's dsoHTSetTrigerMode (type 1) and
+        // dsoHTSetPulseTriger: the width in 8 ns ticks with bounds of
+        // +5 % and -5 %, each truncated.
+        cmd_bytes(add_cmd(cmds, 0), {0x11, 0, 1, s.pulse_positive ? 1 : 0, 1, 0});
+        uint64_t width = std::min(s.pulse_width_ns, PULSE_MAX_NS);
+        auto ticks = static_cast<uint32_t>(width / PULSE_TICK_NS);
+        Command &c = add_cmd(cmds, 0);
+        cmd_bytes(c, {0x13, 0});
+        put_le32(&c.data[2], ticks);
+        put_le32(&c.data[6], static_cast<uint32_t>(ticks * 1.05));
+        put_le32(&c.data[10], static_cast<uint32_t>(ticks * 0.95));
+        c.data[14] = static_cast<uint8_t>(s.pulse_condition << 1);
+        c.data[15] = 0;
+        c.len = 16;
+    } else {
+        cmd_bytes(add_cmd(cmds, 0), {0x11, 0, 0, s.slope, 1, 0});
+    }
     // Roll mode streams without waiting for a trigger, as in the SDK.
     cmd_bytes(add_cmd(cmds, 0), {0x03, 0, (s.auto_sweep || s.roll ? 1 : 0) | (s.roll ? 2 : 0), 0});
 

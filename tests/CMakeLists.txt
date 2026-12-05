@@ -59,3 +59,7 @@ add_test(NAME processing_autoset COMMAND test_autoset)
 add_executable(test_framefile storage/test_framefile.cpp)
 target_link_libraries(test_framefile PRIVATE storage)
 add_test(NAME storage_framefile COMMAND test_framefile)
+
+add_executable(test_pulse protocol/test_pulse.cpp)
+target_link_libraries(test_pulse PRIVATE h6xx4)
+add_test(NAME protocol_pulse COMMAND test_pulse)

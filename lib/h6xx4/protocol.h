@@ -37,6 +37,13 @@ enum Coupling : uint8_t {
 };
 
 // Acquisition settings, in the units and index spaces of the vendor SDK.
+// Pulse-width trigger conditions, as codes of the device (from hardware
+// tests with a GPS PPS pulse); "equal" is within +-5 %.
+enum PulseCondition : uint8_t { PULSE_EQUAL, PULSE_NOT_EQUAL, PULSE_LONGER, PULSE_SHORTER };
+constexpr uint64_t PULSE_TICK_NS = 8;
+// The upper bound (width + 5 %) in ticks must fit 32 bits.
+constexpr uint64_t PULSE_MAX_NS = 0xFFFFFFFFull * PULSE_TICK_NS / 105 * 100;
+
 struct Settings {
     uint8_t mask = 0;                         // enabled channels, bit 0 = CH1
     std::array<uint8_t, CHANNELS> vdiv{};     // index into the V/div table
@@ -53,6 +60,11 @@ struct Settings {
     bool peak_detect = false;
     std::array<bool, CHANNELS> bandwidth_limit{};
     uint32_t divider = 0;                     // sample clock divider; 0 takes it from the timebase
+    // Pulse-width trigger instead of the edge trigger when the width is set.
+    // The trigger point is the end of the qualifying pulse.
+    uint64_t pulse_width_ns = 0;
+    uint8_t pulse_condition = PULSE_EQUAL;
+    bool pulse_positive = true;
 };
 
 // Read position of a roll-mode acquisition.

@@ -61,6 +61,9 @@ FrameFile sample()
     s.peak_detect = true;
     s.bandwidth_limit = {false, false, false, true};
     s.divider = 12;
+    s.pulse_width_ns = 100'000'000;
+    s.pulse_condition = h6xx4::PULSE_SHORTER;
+    s.pulse_positive = false;
     f.frame.triggered = true;
     f.frame.sample_rate = 1.25e6 / 3;
     for (int ch : {0, 3}) {
@@ -76,6 +79,10 @@ FrameFile sample()
     f.settings.trigger_volts = 1.234;
     f.settings.trigger_position = 20;
     f.settings.sweep = processing::Sweep::Normal;
+    f.settings.trigger_type = processing::TriggerType::PulseWidth;
+    f.settings.pulse_width = 0.1;
+    f.settings.pulse_condition = h6xx4::PULSE_SHORTER;
+    f.settings.pulse_positive = false;
     f.settings.peak_detect = true;
     f.settings.record_length = 1024;
     f.settings.spectrum[3] = true;
@@ -100,7 +107,9 @@ bool sameSettings(const processing::ScopeSettings &a, const processing::ScopeSet
     return a.timebase == b.timebase && a.sample_rate == b.sample_rate && a.record_length == b.record_length
            && a.peak_detect == b.peak_detect && a.trigger_source == b.trigger_source
            && a.trigger_falling == b.trigger_falling && a.trigger_volts == b.trigger_volts
-           && a.trigger_position == b.trigger_position && a.sweep == b.sweep
+           && a.trigger_position == b.trigger_position && a.sweep == b.sweep && a.trigger_type == b.trigger_type
+           && a.pulse_width == b.pulse_width && a.pulse_condition == b.pulse_condition
+           && a.pulse_positive == b.pulse_positive
            && a.spectrum_db_per_div == b.spectrum_db_per_div && a.spectrum_hz_per_div == b.spectrum_hz_per_div
            && a.window_function == b.window_function;
 }
@@ -111,7 +120,9 @@ bool sameDeviceSettings(const h6xx4::Settings &a, const h6xx4::Settings &b)
            && a.timebase == b.timebase && a.auto_sweep == b.auto_sweep && a.slope == b.slope
            && a.trigger_source == b.trigger_source && a.trigger_level == b.trigger_level
            && a.trigger_position == b.trigger_position && a.depth == b.depth && a.roll == b.roll
-           && a.peak_detect == b.peak_detect && a.bandwidth_limit == b.bandwidth_limit && a.divider == b.divider;
+           && a.peak_detect == b.peak_detect && a.bandwidth_limit == b.bandwidth_limit && a.divider == b.divider
+           && a.pulse_width_ns == b.pulse_width_ns && a.pulse_condition == b.pulse_condition
+           && a.pulse_positive == b.pulse_positive;
 }
 
 void writeFile(const QString &path, const QByteArray &data)

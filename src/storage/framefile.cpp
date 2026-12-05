@@ -80,6 +80,9 @@ QJsonObject frameToJson(const h6xx4::Frame &f)
     o["peakDetect"] = s.peak_detect;
     o["bandwidthLimit"] = bandwidth;
     o["divider"] = qint64(s.divider);
+    o["pulseWidthNs"] = qint64(s.pulse_width_ns);
+    o["pulseCondition"] = s.pulse_condition;
+    o["pulsePositive"] = s.pulse_positive;
     o["triggered"] = f.triggered;
     o["sampleRate"] = f.sample_rate;
     o["samples"] = samples;
@@ -114,6 +117,9 @@ h6xx4::Frame frameFromJson(const QJsonObject &o, std::array<qint64, h6xx4::CHANN
     s.roll = o.value("roll").toBool();
     s.peak_detect = o.value("peakDetect").toBool();
     s.divider = uint32_t(o.value("divider").toInteger());
+    s.pulse_width_ns = uint64_t(o.value("pulseWidthNs").toInteger());
+    s.pulse_condition = uint8_t(o.value("pulseCondition").toInt());
+    s.pulse_positive = o.value("pulsePositive").toBool(true);
     f.triggered = o.value("triggered").toBool();
     f.sample_rate = o.value("sampleRate").toDouble();
     if (!(f.sample_rate > 0))
