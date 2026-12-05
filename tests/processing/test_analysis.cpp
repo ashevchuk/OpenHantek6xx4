@@ -107,6 +107,17 @@ int main()
         near(mw.frequency, 2000, 2, std::string("square frequency with window ") + windowFunctionName(WindowFunction(w)));
     }
 
+    // Few periods in the record: 1 kHz square at 1.25 MSa/s in 4096 samples
+    // (3.3 periods, 305 Hz per spectrum bin), as at 200 us/div.
+    const double shortRate = 1.25e6;
+    auto shortSquare = frame(shortRate, 4096, [](double t) { return std::fmod(t * 1000 + 0.3, 1.0) < 0.5 ? 2.0 : 0.0; });
+    m = analyzer.analyze(shortSquare, input(shortRate, 4096))[0];
+    near(m.frequency, 1000, 1000 * 0.001, "square frequency, 3.3 periods");
+    near(m.period, 1e-3, 1e-6, "square period, 3.3 periods");
+    auto shortSine = frame(shortRate, 4096, [](double t) { return std::sin(2 * PI * 1000 * t + 1); });
+    m = analyzer.analyze(shortSine, input(shortRate, 4096))[0];
+    near(m.frequency, 1000, 1000 * 0.001, "sine frequency, 3.3 periods");
+
     // DC only: no frequency, no pulses.
     auto dc = frame(rate, n, [](double) { return 1.0; });
     m = analyzer.analyze(dc, input(rate, n))[0];

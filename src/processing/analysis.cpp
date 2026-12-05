@@ -16,6 +16,7 @@ namespace {
 constexpr double NaN = std::numeric_limits<double>::quiet_NaN();
 constexpr double PI = 3.14159265358979323846;
 constexpr double HYSTERESIS = 0.1; // of the swing, around the mid level
+constexpr double EDGE_AGREEMENT_BINS = 1.5; // edge frequency within this many spectrum bins of the peak
 
 struct FftwFree {
     void operator()(double *p) const { fftw_free(p); }
@@ -326,6 +327,11 @@ std::array<Measurements, h6xx4::CHANNELS> Analyzer::analyze(const h6xx4::Frame &
             ++position;
         }
 
+        // Mid-level crossings of the whole record, for the edge frequency,
+        // pulse widths and duty cycle.
+        double lo = *std::min_element(v.begin(), v.end()), hi = *std::max_element(v.begin(), v.end());
+        Crossings c = hi - lo > 0 ? crossings(v, lo, hi) : Crossings{};
+
         // The spectrum peak unless the autocorrelation is finer and in its safe range.
         double pF = m.spectrum_interval * peakFreqPos;
         double pC = peakCorrPos ? 1.0 / (interval * peakCorrPos) : 0;
@@ -333,6 +339,15 @@ std::array<Measurements, h6xx4::CHANNELS> Analyzer::analyze(const h6xx4::Frame &
             m.frequency = pF;
         else
             m.frequency = pC;
+        // Whole periods between rising edges are exact even with few periods
+        // in the record, where the spectrum resolves only whole bins. They
+        // are used when they agree with the spectrum, which rules out
+        // signals crossing the mid level more than twice per period.
+        if (c.rising.size() >= 2) {
+            double edge = double(c.rising.size() - 1) / ((c.rising.back() - c.rising.front()) * interval);
+            if (std::fabs(edge - pF) <= EDGE_AGREEMENT_BINS * m.spectrum_interval)
+                m.frequency = edge;
+        }
         m.period = m.frequency > 0 ? 1.0 / m.frequency : NaN;
         if (m.frequency <= 0)
             m.frequency = NaN;
@@ -349,11 +364,8 @@ std::array<Measurements, h6xx4::CHANNELS> Analyzer::analyze(const h6xx4::Frame &
                 m.thd = sqrt(pn / p1);
         }
 
-        // Pulse widths and duty cycle on mid-level crossings of the whole record.
-        double lo = *std::min_element(v.begin(), v.end()), hi = *std::max_element(v.begin(), v.end());
         m.pulse_positive = m.pulse_negative = m.duty = NaN;
         if (hi - lo > 0) {
-            Crossings c = crossings(v, lo, hi);
             double pos = meanGap(c.rising, c.falling), neg = meanGap(c.falling, c.rising);
             if (!std::isnan(pos))
                 m.pulse_positive = pos * interval;
