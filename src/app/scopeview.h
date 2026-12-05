@@ -23,7 +23,8 @@ class ScopeView : public QOpenGLWidget {
     Q_OBJECT
 
 public:
-    explicit ScopeView(QWidget *parent = nullptr);
+    // The zoomed view shows the range between the markers over its width.
+    explicit ScopeView(bool zoomed = false, QWidget *parent = nullptr);
     ~ScopeView() override;
 
     // Sets the default surface format; call before the application window
@@ -37,11 +38,11 @@ public:
     // Hides a channel's trace until it is enabled again, without waiting for
     // the next frame.
     void setChannelVisible(int channel, bool visible);
-    // The selected channel's cursor follows the mouse.
-    void setCursors(const std::array<processing::Cursor, h6xx4::CHANNELS> &cursors, int selected);
+    // The selected cursor follows the mouse.
+    void setCursors(const processing::Cursors &cursors, int selected);
 
 signals:
-    void cursorMoved(int channel, const processing::Cursor &cursor);
+    void cursorMoved(int index, const processing::Cursor &cursor);
 
 protected:
     void initializeGL() override;
@@ -51,11 +52,16 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
 
 private:
     void generateGrid();
     void drawGrid();
     void drawCursors();
+    QMatrix4x4 zoomMatrix() const;
+    bool cursorVisible(int index) const;
+    QColor cursorColor(int index) const;
+    bool mouseMovesSelected() const;
     // Widget position to screen divisions.
     QPointF toDivs(QPointF position) const;
     // Moves a marker of the selected cursor, in the directions its shape measures.
@@ -82,15 +88,21 @@ private:
     QOpenGLVertexArrayObject gridVao_[GRID_ITEMS];
     int gridCounts_[GRID_ITEMS] = {};
 
+    std::array<processing::Trace, h6xx4::CHANNELS> pendingTraces_;
+    std::array<processing::Trace, h6xx4::CHANNELS> pendingSpectra_;
+    bool tracesPending_ = false;
     std::array<ChannelBuffer, h6xx4::CHANNELS> channels_;
     std::array<ChannelBuffer, h6xx4::CHANNELS> spectra_;
     std::array<QColor, h6xx4::CHANNELS> colors_;
     std::array<bool, h6xx4::CHANNELS> visible_{true, true, true, true};
 
     static constexpr int NO_MARKER = -1;
-    std::array<processing::Cursor, h6xx4::CHANNELS> cursors_;
-    int selectedCursor_ = 0;
+    static constexpr double MIN_ZOOM_WIDTH = 1e-3; // divisions; coinciding markers do not divide by zero
+    const bool zoomed_;
+    processing::Cursors cursors_ = processing::defaultCursors();
+    int selectedCursor_ = processing::MARKERS;
     int selectedMarker_ = NO_MARKER;
+    QPointF pressDivs_; // where the left button went down
     QOpenGLBuffer cursorBuffer_{QOpenGLBuffer::VertexBuffer};
     QOpenGLVertexArrayObject cursorVao_;
 };

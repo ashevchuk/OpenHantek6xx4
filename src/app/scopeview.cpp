@@ -25,19 +25,11 @@ const QColor AXES(0x7f, 0x7f, 0x7f);
 const QColor BORDER(0xff, 0xff, 0xff);
 const QColor GRID(0xc0, 0xc0, 0xc0);
 constexpr int SPECTRUM_DARKER = 150; // spectra in a darker shade of the channel colour
+const QColor MARKERS_COLOR(0xe0, 0xe0, 0xe0);
 constexpr int UNSELECTED_CURSOR_DARKER = 200;
 constexpr int CURSOR_VERTICES = 8;           // the most one cursor needs: a rectangle of lines
 constexpr double MARKER_SNAP = 1.0 / DIVS_SUB; // a press this close to a marker grabs it
-
-bool measuresTime(processing::CursorShape shape)
-{
-    return shape == processing::CursorShape::Time || shape == processing::CursorShape::Both;
-}
-
-bool measuresVoltage(processing::CursorShape shape)
-{
-    return shape == processing::CursorShape::Voltage || shape == processing::CursorShape::Both;
-}
+constexpr double WHEEL_CLICK = 120;          // angleDelta() of one wheel click
 
 const char *VERTEX_SHADER = R"(
     #version 120
@@ -58,7 +50,7 @@ const char *FRAGMENT_SHADER = R"(
 
 } // namespace
 
-ScopeView::ScopeView(QWidget *parent) : QOpenGLWidget(parent) {}
+ScopeView::ScopeView(bool zoomed, QWidget *parent) : QOpenGLWidget(parent), zoomed_(zoomed) {}
 
 ScopeView::~ScopeView()
 {
@@ -98,7 +90,7 @@ void ScopeView::setChannelVisible(int channel, bool visible)
     update();
 }
 
-void ScopeView::setCursors(const std::array<processing::Cursor, h6xx4::CHANNELS> &cursors, int selected)
+void ScopeView::setCursors(const processing::Cursors &cursors, int selected)
 {
     cursors_ = cursors;
     selectedCursor_ = selected;
@@ -156,7 +148,7 @@ void ScopeView::initializeGL()
     {
         QOpenGLVertexArrayObject::Binder bind(&cursorVao_);
         cursorBuffer_.bind();
-        cursorBuffer_.allocate(int(h6xx4::CHANNELS * CURSOR_VERTICES * sizeof(QVector2D)));
+        cursorBuffer_.allocate(int(processing::CURSOR_COUNT * CURSOR_VERTICES * sizeof(QVector2D)));
         program->enableAttributeArray(vertexLocation_);
         program->setAttributeBuffer(vertexLocation_, GL_FLOAT, 0, 2, 0);
     }
@@ -202,16 +194,11 @@ void ScopeView::upload(ChannelBuffer &c, const processing::Trace &t)
 void ScopeView::showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces,
                            const std::array<processing::Trace, h6xx4::CHANNELS> &spectra)
 {
-    if (!initialized_)
-        return;
-    makeCurrent();
-    program_->bind();
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
-        upload(channels_[ch], traces[ch]);
-        upload(spectra_[ch], spectra[ch]);
-    }
-    program_->release();
-    doneCurrent();
+    // Kept until the next paint, so that a view shown later (the zoomed
+    // view on a stopped frame) still gets the frame.
+    pendingTraces_ = traces;
+    pendingSpectra_ = spectra;
+    tracesPending_ = true;
     update();
 }
 
@@ -223,6 +210,15 @@ void ScopeView::paintGL()
     gl->glClear(GL_COLOR_BUFFER_BIT);
     gl->glLineWidth(1);
     program_->bind();
+    if (tracesPending_) {
+        for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+            upload(channels_[ch], pendingTraces_[ch]);
+            upload(spectra_[ch], pendingSpectra_[ch]);
+        }
+        tracesPending_ = false;
+    }
+    if (zoomed_)
+        program_->setUniformValue(matrixLocation_, matrix_ * zoomMatrix());
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
         if (!visible_[ch])
             continue;
@@ -235,23 +231,57 @@ void ScopeView::paintGL()
             gl->glDrawArrays(GL_LINE_STRIP, 0, c->points);
         }
     }
-    drawGrid();
     drawCursors();
+    if (zoomed_)
+        program_->setUniformValue(matrixLocation_, matrix_);
+    drawGrid();
     program_->release();
 }
 
+// The range between the markers stretched over the screen width.
+QMatrix4x4 ScopeView::zoomMatrix() const
+{
+    const auto &m = cursors_[processing::MARKERS].x;
+    double width = std::max(std::fabs(m[1] - m[0]), MIN_ZOOM_WIDTH);
+    QMatrix4x4 z;
+    z.scale(float(DIVS_TIME / width), 1.0f);
+    z.translate(-float(m[0] + m[1]) / 2, 0.0f);
+    return z;
+}
+
+bool ScopeView::cursorVisible(int index) const
+{
+    const auto &c = cursors_[index];
+    if (index == processing::MARKERS)
+        return !zoomed_; // the zoomed view spans the markers
+    int ch = processing::cursorChannel(index);
+    if (c.shape == processing::CursorShape::Off || !visible_[ch])
+        return false;
+    return !processing::isSpectrumCursor(index) || spectra_[ch].points > 0;
+}
+
+QColor ScopeView::cursorColor(int index) const
+{
+    QColor color = index == processing::MARKERS ? MARKERS_COLOR
+                   : processing::isSpectrumCursor(index)
+                       ? colors_[processing::cursorChannel(index)].darker(SPECTRUM_DARKER)
+                       : colors_[processing::cursorChannel(index)];
+    return index == selectedCursor_ ? color : color.darker(UNSELECTED_CURSOR_DARKER);
+}
+
 // Time markers are vertical lines, voltage markers horizontal lines, and a
-// cursor measuring both is the rectangle between its markers.
+// cursor measuring both is the rectangle between its markers. Horizontal
+// lines reach beyond the screen so that they span the zoomed view too.
 void ScopeView::drawCursors()
 {
-    const float w = DIVS_TIME / 2, h = DIVS_VOLTAGE / 2;
+    const float w = DIVS_TIME * 2, h = DIVS_VOLTAGE / 2;
     std::vector<QVector2D> va;
     std::vector<std::pair<int, QColor>> ranges; // first vertex, colour
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
-        const auto &c = cursors_[ch];
-        if (c.shape == processing::CursorShape::Off || !visible_[ch])
+    for (int index = 0; index < processing::CURSOR_COUNT; index++) {
+        if (!cursorVisible(index))
             continue;
-        ranges.emplace_back(int(va.size()), ch == selectedCursor_ ? colors_[ch] : colors_[ch].darker(UNSELECTED_CURSOR_DARKER));
+        const auto &c = cursors_[index];
+        ranges.emplace_back(int(va.size()), cursorColor(index));
         float x0 = float(c.x[0]), x1 = float(c.x[1]), y0 = float(c.y[0]), y1 = float(c.y[1]);
         switch (c.shape) {
         case processing::CursorShape::Time:
@@ -283,35 +313,50 @@ void ScopeView::drawCursors()
 
 QPointF ScopeView::toDivs(QPointF position) const
 {
-    // The inverse of the projection set in resizeGL().
+    // The inverse of the projection set in resizeGL() and of the zoom.
     float wx = float(width()) / float(std::max(width() - 1, 1));
     float wy = float(height()) / float(std::max(height() - 1, 1));
     double x = (2 * position.x() / std::max(width(), 1) - 1) * DIVS_TIME / 2 * wx;
     double y = (1 - 2 * position.y() / std::max(height(), 1)) * DIVS_VOLTAGE / 2 * wy;
+    if (zoomed_) {
+        auto m = cursors_[processing::MARKERS].x;
+        if (m[0] > m[1])
+            std::swap(m[0], m[1]);
+        x = m[0] + (0.5 + x / DIVS_TIME) * (m[1] - m[0]);
+    }
     return {std::clamp(x, -DIVS_TIME / 2.0, DIVS_TIME / 2.0), std::clamp(y, -DIVS_VOLTAGE / 2.0, DIVS_VOLTAGE / 2.0)};
+}
+
+bool ScopeView::mouseMovesSelected() const
+{
+    // In the zoomed view the markers set the zoom; they move only on the main screen.
+    if (zoomed_ && selectedCursor_ == processing::MARKERS)
+        return false;
+    return selectedCursor_ == processing::MARKERS || cursorVisible(selectedCursor_);
 }
 
 void ScopeView::moveMarker(int marker, QPointF divs)
 {
     auto &c = cursors_[selectedCursor_];
-    if (measuresTime(c.shape))
+    if (processing::measuresX(c.shape))
         c.x[marker] = divs.x();
-    if (measuresVoltage(c.shape))
+    if (processing::measuresY(c.shape))
         c.y[marker] = divs.y();
     update();
     emit cursorMoved(selectedCursor_, c);
 }
 
 // Marker grabbing and dragging as in OpenHantek6022's GlScope: a press near
-// a marker grabs it; dragging from elsewhere places both markers at the
+// a marker grabs it; dragging from elsewhere places the first marker at the
 // press and drags the second one.
 void ScopeView::mousePressEvent(QMouseEvent *event)
 {
     auto &c = cursors_[selectedCursor_];
     selectedMarker_ = NO_MARKER;
-    if (event->button() != Qt::LeftButton || c.shape == processing::CursorShape::Off || !visible_[selectedCursor_])
+    if (event->button() != Qt::LeftButton || !mouseMovesSelected())
         return;
     QPointF p = toDivs(event->position());
+    pressDivs_ = p;
     double dX0 = std::fabs(c.x[0] - p.x()), dX1 = std::fabs(c.x[1] - p.x());
     double dY0 = std::fabs(c.y[0] - p.y()), dY1 = std::fabs(c.y[1] - p.y());
     switch (c.shape) {
@@ -340,12 +385,11 @@ void ScopeView::mousePressEvent(QMouseEvent *event)
 
 void ScopeView::mouseMoveEvent(QMouseEvent *event)
 {
-    const auto &c = cursors_[selectedCursor_];
-    if (!(event->buttons() & Qt::LeftButton) || c.shape == processing::CursorShape::Off || !visible_[selectedCursor_])
+    if (!(event->buttons() & Qt::LeftButton) || !mouseMovesSelected())
         return;
     QPointF p = toDivs(event->position());
     if (selectedMarker_ == NO_MARKER) {
-        moveMarker(0, p);
+        moveMarker(0, pressDivs_);
         selectedMarker_ = 1;
     }
     moveMarker(selectedMarker_, p);
@@ -355,6 +399,20 @@ void ScopeView::mouseReleaseEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::LeftButton)
         selectedMarker_ = NO_MARKER;
+}
+
+// The wheel shifts the time (or frequency) markers of the selected cursor;
+// with Ctrl it narrows or widens them, with Shift it shifts in finer steps.
+void ScopeView::wheelEvent(QWheelEvent *event)
+{
+    auto &c = cursors_[selectedCursor_];
+    event->accept();
+    if (selectedMarker_ != NO_MARKER || !processing::measuresX(c.shape) || !mouseMovesSelected())
+        return;
+    processing::wheelMarkers(c.x, event->angleDelta().y() / WHEEL_CLICK, event->modifiers() & Qt::ControlModifier,
+                             event->modifiers() & Qt::ShiftModifier);
+    update();
+    emit cursorMoved(selectedCursor_, c);
 }
 
 // The static grid: dotted division lines, axes with sub-division ticks and

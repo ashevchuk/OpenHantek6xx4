@@ -42,6 +42,13 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *
     connect(runAction_, &QAction::toggled, this, &MainWindow::setRunning);
     auto *singleAction = toolbar->addAction(tr("Single"));
     connect(singleAction, &QAction::triggered, this, &MainWindow::single);
+    auto *zoomAction = toolbar->addAction(tr("Zoom"));
+    zoomAction->setCheckable(true);
+    zoomAction->setChecked(model_->zoom());
+    zoomAction->setShortcut(Qt::Key_Z);
+    zoomAction->setToolTip(tr("Show the range between the markers 1 and 2 magnified (Z)"));
+    connect(zoomAction, &QAction::toggled, model_, &SettingsModel::setZoom);
+    connect(model_, &SettingsModel::zoomChanged, zoomAction, &QAction::setChecked);
 
     auto *quitAction = new QAction(tr("Quit"), this);
     quitAction->setShortcut(QKeySequence::Quit);
@@ -97,7 +104,7 @@ void MainWindow::showAcquired()
     auto latest = acquisition_->takeLatest();
     if (!latest)
         return;
-    scope_->showTraces(latest->traces, latest->spectrumTraces);
+    scope_->showTraces(latest->traces, latest->spectrumTraces, latest->cursorScales[processing::MARKERS]);
     cursors_->showScales(latest->cursorScales);
     if (measurementTimer_.elapsed() >= MEASUREMENT_INTERVAL_MS) {
         measurementTimer_.restart();

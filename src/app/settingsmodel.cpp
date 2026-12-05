@@ -6,6 +6,8 @@
 
 #include <QSettings>
 
+#include <algorithm>
+
 namespace {
 
 // Yellow, light blue, red, green, as in OpenHantek6022.
@@ -36,24 +38,36 @@ void SettingsModel::setColor(int channel, const QColor &color)
     emit colorsChanged();
 }
 
-void SettingsModel::setCursor(int channel, const processing::Cursor &cursor)
+void SettingsModel::setCursor(int index, const processing::Cursor &cursor)
 {
-    cursors_[channel] = cursor;
+    cursors_[index] = cursor;
+    emit cursorsChanged();
+    emit zoomChanged(zoom_);
+}
+
+void SettingsModel::selectCursor(int index)
+{
+    if (index == selectedCursor_)
+        return;
+    selectedCursor_ = index;
     emit cursorsChanged();
 }
 
-void SettingsModel::selectCursor(int channel)
+void SettingsModel::setZoom(bool zoom)
 {
-    if (channel == selectedCursor_)
+    if (zoom == zoom_)
         return;
-    selectedCursor_ = channel;
-    emit cursorsChanged();
+    zoom_ = zoom;
+    emit zoomChanged(zoom_);
 }
 
 void SettingsModel::load(QSettings &store)
 {
     scope_ = loadScopeSettings(store);
     cursors_ = loadCursors(store);
+    selectedCursor_ = std::clamp(store.value("view/selectedCursor", selectedCursor_).toInt(), 0,
+                                 processing::CURSOR_COUNT - 1);
+    zoom_ = store.value("view/zoom", zoom_).toBool();
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
         QColor c(store.value(QStringLiteral("view/color%1").arg(ch + 1)).toString());
         if (c.isValid())
@@ -68,6 +82,8 @@ void SettingsModel::save(QSettings &store) const
 {
     saveScopeSettings(store, scope_);
     saveCursors(store, cursors_);
+    store.setValue("view/selectedCursor", selectedCursor_);
+    store.setValue("view/zoom", zoom_);
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
         store.setValue(QStringLiteral("view/color%1").arg(ch + 1), colors_[ch].name(QColor::HexRgb));
 }

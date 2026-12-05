@@ -129,20 +129,22 @@ public:
     CursorDock(SettingsModel *model, QWidget *parent = nullptr);
 
     // Scales of the frame on screen; the readouts follow them.
-    void showScales(const std::array<processing::CursorScale, h6xx4::CHANNELS> &scales);
+    void showScales(const processing::CursorScales &scales);
 
 private:
     void updateFromModel();
     void updateColors();
     void updateReadouts();
+    // Whether the cursor's trace is on screen.
+    bool cursorAvailable(int index) const;
 
-    enum Readout { Dt, Frequency, Dv, T1, T2, V1, V2, Readouts };
+    enum Readout { Dx, Inverse, Dy, X1, X2, Y1, Y2, Readouts };
     struct Row {
         QRadioButton *selected;
-        QComboBox *shape;
+        QComboBox *shape; // none for the markers
         std::array<QLabel *, Readouts> readouts;
     };
     SettingsModel *model_;
-    std::array<Row, h6xx4::CHANNELS> rows_;
-    std::array<processing::CursorScale, h6xx4::CHANNELS> scales_;
+    std::array<Row, processing::CURSOR_COUNT> rows_;
+    processing::CursorScales scales_;
 };

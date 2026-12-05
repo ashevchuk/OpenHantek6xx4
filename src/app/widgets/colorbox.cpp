@@ -34,6 +34,7 @@
 /// \param parent The parent widget.
 ColorBox::ColorBox( QColor color_, QWidget *parent ) : QPushButton( parent ) {
     setColor( color_ );
+    setFixedWidth( 3 * fontMetrics().height() ); // a colour swatch, no text
     connect( this, &QAbstractButton::clicked, this, &ColorBox::waitForColor );
 }
 
@@ -48,7 +49,6 @@ const QColor ColorBox::getColor() { return color; }
 /// \param newColor The new color.
 void ColorBox::setColor( QColor newColor ) {
     color = newColor;
-    setText( color.name( QColor::HexRgb ) );
     setPalette( QPalette( color ) );
     emit colorChanged( color );
 }

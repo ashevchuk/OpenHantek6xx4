@@ -115,19 +115,34 @@ void saveScopeSettings(QSettings &store, const processing::ScopeSettings &s)
     store.endGroup();
 }
 
-Cursors loadCursors(QSettings &store)
+namespace {
+
+// Groups: "markers", "cursor1".."cursor4", "spectrumCursor1".."spectrumCursor4".
+QString cursorGroup(int index)
 {
-    Cursors cursors;
+    if (index == processing::MARKERS)
+        return QStringLiteral("markers");
+    int ch = processing::cursorChannel(index) + 1;
+    return processing::isSpectrumCursor(index) ? QStringLiteral("spectrumCursor%1").arg(ch)
+                                               : QStringLiteral("cursor%1").arg(ch);
+}
+
+} // namespace
+
+processing::Cursors loadCursors(QSettings &store)
+{
+    auto cursors = processing::defaultCursors();
     if (store.value("version").toInt() != FORMAT_VERSION)
         return cursors;
     const double halfWidth = processing::DIVS_TIME / 2, halfHeight = processing::DIVS_VOLTAGE / 2;
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
-        auto &c = cursors[ch];
-        store.beginGroup(QStringLiteral("cursor%1").arg(ch + 1));
+    for (int index = 0; index < processing::CURSOR_COUNT; index++) {
+        auto &c = cursors[index];
+        store.beginGroup(cursorGroup(index));
         QString shape = store.value("shape").toString();
-        for (int i = 0; i < processing::CURSOR_SHAPE_COUNT; i++)
-            if (shape == processing::cursorShapeName(processing::CursorShape(i)))
-                c.shape = processing::CursorShape(i);
+        if (index != processing::MARKERS) // the markers always measure time
+            for (int i = 0; i < processing::CURSOR_SHAPE_COUNT; i++)
+                if (shape == processing::cursorShapeName(processing::CursorShape(i)))
+                    c.shape = processing::CursorShape(i);
         for (int i = 0; i < 2; i++) {
             c.x[i] = std::clamp(store.value(QStringLiteral("x%1").arg(i + 1), c.x[i]).toDouble(), -halfWidth, halfWidth);
             c.y[i] = std::clamp(store.value(QStringLiteral("y%1").arg(i + 1), c.y[i]).toDouble(), -halfHeight, halfHeight);
@@ -137,15 +152,17 @@ Cursors loadCursors(QSettings &store)
     return cursors;
 }
 
-void saveCursors(QSettings &store, const Cursors &cursors)
+void saveCursors(QSettings &store, const processing::Cursors &cursors)
 {
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
-        const auto &c = cursors[ch];
-        store.beginGroup(QStringLiteral("cursor%1").arg(ch + 1));
-        store.setValue("shape", processing::cursorShapeName(c.shape));
+    for (int index = 0; index < processing::CURSOR_COUNT; index++) {
+        const auto &c = cursors[index];
+        store.beginGroup(cursorGroup(index));
+        if (index != processing::MARKERS)
+            store.setValue("shape", processing::cursorShapeName(c.shape));
         for (int i = 0; i < 2; i++) {
             store.setValue(QStringLiteral("x%1").arg(i + 1), c.x[i]);
-            store.setValue(QStringLiteral("y%1").arg(i + 1), c.y[i]);
+            if (index != processing::MARKERS)
+                store.setValue(QStringLiteral("y%1").arg(i + 1), c.y[i]);
         }
         store.endGroup();
     }

@@ -2,24 +2,37 @@
 
 #include "scopewidget.h"
 
+#include "format.h"
 #include "scopeview.h"
 #include "settingsmodel.h"
 #include "widgets/levelslider.h"
 
 #include <QGridLayout>
+#include <QLabel>
 #include <QSignalBlocker>
+
+#include <cmath>
 
 namespace {
 
 constexpr double HALF_HEIGHT = processing::DIVS_VOLTAGE / 2;
 constexpr double CODE_STEP = 1.0 / h6xx4::CODES_PER_DIV; // one screen code, in divisions
 constexpr double POSITION_STEP = 0.01;                   // 1 % of the record
+constexpr double HALF_WIDTH = processing::DIVS_TIME / 2;
+constexpr double MARKER_STEP = processing::DIVS_TIME / 100;
+const QColor MARKERS_COLOR(0xe0, 0xe0, 0xe0);
+
+// Grid rows: the trigger position slider, the main screen with the
+// sliders around it, the marker slider, the zoom label and the zoomed view.
+enum Row { TriggerPositionRow, TopMarginRow, ScreenRow, MarkerRow, MarkerRowEnd, ZoomLabelRow, ZoomRow };
 
 } // namespace
 
 ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent), model_(model)
 {
-    view_ = new ScopeView(this);
+    view_ = new ScopeView(false, this);
+    zoomView_ = new ScopeView(true, this);
+    zoomLabel_ = new QLabel(this);
 
     zeroSlider_ = new LevelSlider(Qt::RightArrow);
     zeroSlider_->setToolTip(tr("Channel 0 V position, drag the channel name up or down"));
@@ -39,22 +52,34 @@ ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent
     triggerPositionSlider_->setLimits(0, 0.0, 1.0);
     triggerPositionSlider_->setStep(0, POSITION_STEP);
     triggerPositionSlider_->setIndexVisible(0, true);
+    markerSlider_ = new LevelSlider(Qt::UpArrow);
+    markerSlider_->setToolTip(tr("Markers 1 and 2 measure time and set the zoomed range, drag left or right"));
+    for (int m = 0; m < 2; m++) {
+        markerSlider_->addSlider(QString::number(m + 1), m);
+        markerSlider_->setLimits(m, -HALF_WIDTH, HALF_WIDTH);
+        markerSlider_->setStep(m, MARKER_STEP);
+        markerSlider_->setColor(unsigned(m), MARKERS_COLOR);
+        markerSlider_->setIndexVisible(unsigned(m), true);
+    }
 
     // The sliders draw beyond their minimum and maximum; the margins keep the
     // slider ends aligned with the screen edges.
-    auto *layout = new QGridLayout(this);
+    auto *layout = layout_ = new QGridLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     layout->setColumnMinimumWidth(1, triggerPositionSlider_->preMargin());
     layout->setColumnMinimumWidth(3, triggerPositionSlider_->postMargin());
-    layout->addWidget(triggerPositionSlider_, 0, 1, 2, 3, Qt::AlignBottom);
-    layout->setRowMinimumHeight(1, zeroSlider_->preMargin());
-    layout->addWidget(zeroSlider_, 1, 0, 3, 2, Qt::AlignRight);
-    layout->addWidget(triggerLevelSlider_, 1, 3, 3, 2, Qt::AlignLeft);
-    layout->addWidget(view_, 2, 2);
-    layout->setRowStretch(2, 1);
+    layout->addWidget(triggerPositionSlider_, TriggerPositionRow, 1, 2, 3, Qt::AlignBottom);
+    layout->setRowMinimumHeight(TopMarginRow, zeroSlider_->preMargin());
+    layout->addWidget(zeroSlider_, TopMarginRow, 0, 3, 2, Qt::AlignRight);
+    layout->addWidget(triggerLevelSlider_, TopMarginRow, 3, 3, 2, Qt::AlignLeft);
+    layout->addWidget(view_, ScreenRow, 2);
+    layout->setRowStretch(ScreenRow, 1);
     layout->setColumnStretch(2, 1);
-    layout->setRowMinimumHeight(3, zeroSlider_->postMargin());
+    layout->setRowMinimumHeight(MarkerRow, zeroSlider_->postMargin());
+    layout->addWidget(markerSlider_, MarkerRow, 1, 2, 3, Qt::AlignTop);
+    layout->addWidget(zoomLabel_, ZoomLabelRow, 2);
+    layout->addWidget(zoomView_, ZoomRow, 2);
 
     connect(zeroSlider_, &LevelSlider::valueChanged, this, [this](int ch, double value) {
         model_->edit([&](processing::ScopeSettings &s) { s.set_zero_divs(ch, value); });
@@ -65,27 +90,58 @@ ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent
     connect(triggerPositionSlider_, &LevelSlider::valueChanged, this, [this](int, double value) {
         model_->edit([&](processing::ScopeSettings &s) { s.trigger_position = int(std::lround(value * 100)); });
     });
-    connect(view_, &ScopeView::cursorMoved, model_, &SettingsModel::setCursor);
+    connect(markerSlider_, &LevelSlider::valueChanged, this, [this](int marker, double value) {
+        auto c = model_->cursor(processing::MARKERS);
+        c.x[marker] = value;
+        model_->setCursor(processing::MARKERS, c);
+    });
+    for (auto *v : {view_, zoomView_})
+        connect(v, &ScopeView::cursorMoved, model_, &SettingsModel::setCursor);
+    connect(model_, &SettingsModel::zoomChanged, this, &ScopeWidget::updateZoom);
     connect(model_, &SettingsModel::cursorsChanged, this, &ScopeWidget::updateCursors);
     connect(model_, &SettingsModel::changed, this, &ScopeWidget::updateFromModel);
     connect(model_, &SettingsModel::colorsChanged, this, &ScopeWidget::updateColors);
     updateColors();
     updateFromModel();
     updateCursors();
+    updateZoom(model_->zoom());
+}
+
+void ScopeWidget::updateZoom(bool zoom)
+{
+    zoomView_->setVisible(zoom);
+    zoomLabel_->setVisible(zoom);
+    layout_->setRowStretch(ZoomRow, zoom ? 1 : 0);
+}
+
+void ScopeWidget::updateZoomLabel()
+{
+    const auto &m = model_->cursor(processing::MARKERS).x;
+    double width = std::fabs(m[1] - m[0]);
+    QString text = width > 0 ? tr("Zoom ×%1").arg(processing::DIVS_TIME / width, 0, 'g', 3) : tr("Zoom –");
+    if (timeScale_.valid && width > 0)
+        text += tr(", %1/div").arg(siFormat(timeScale_.x_per_div * width / processing::DIVS_TIME, "s", 3));
+    zoomLabel_->setText(text);
 }
 
 void ScopeWidget::updateCursors()
 {
-    std::array<processing::Cursor, h6xx4::CHANNELS> cursors;
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
-        cursors[ch] = model_->cursor(ch);
-    view_->setCursors(cursors, model_->selectedCursor());
+    for (auto *v : {view_, zoomView_})
+        v->setCursors(model_->cursors(), model_->selectedCursor());
+    QSignalBlocker block(markerSlider_);
+    for (int m = 0; m < 2; m++)
+        markerSlider_->setValue(m, model_->cursor(processing::MARKERS).x[m]);
+    updateZoomLabel();
 }
 
 void ScopeWidget::showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces,
-                             const std::array<processing::Trace, h6xx4::CHANNELS> &spectra)
+                             const std::array<processing::Trace, h6xx4::CHANNELS> &spectra,
+                             const processing::CursorScale &timeScale)
 {
     view_->showTraces(traces, spectra);
+    zoomView_->showTraces(traces, spectra);
+    timeScale_ = timeScale;
+    updateZoomLabel();
 }
 
 void ScopeWidget::updateColors()
@@ -93,6 +149,7 @@ void ScopeWidget::updateColors()
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
         QColor c = model_->color(ch);
         view_->setChannelColor(ch, c);
+        zoomView_->setChannelColor(ch, c);
         zeroSlider_->setColor(unsigned(ch), c);
         triggerLevelSlider_->setColor(unsigned(ch), c);
     }
@@ -107,6 +164,7 @@ void ScopeWidget::updateFromModel()
         bool enabled = s.channels[ch].enabled;
         zeroSlider_->setIndexVisible(unsigned(ch), enabled);
         view_->setChannelVisible(ch, enabled);
+        zoomView_->setChannelVisible(ch, enabled);
         zeroSlider_->setValue(ch, s.zero_divs(ch));
         triggerLevelSlider_->setIndexVisible(unsigned(ch), enabled && ch == s.trigger_source);
     }
