@@ -216,8 +216,17 @@ HorizontalDock::HorizontalDock(SettingsModel *model, QWidget *parent)
     layout->addRow(fixedRate_, sampleRate_);
     format_ = new QComboBox;
     format_->addItems({tr("Y-T"), tr("X-Y lines"), tr("X-Y dots")});
-    format_->setToolTip(tr("X-Y: the first two enabled channels, each with its V/div and position, drive x and y; "
-                           "the samples on screen in Y-T are drawn"));
+    format_->setToolTip(tr("X-Y: two channels, each with its V/div and position, drive x and y; the samples on "
+                           "screen in Y-T are drawn"));
+    xyLabel_ = new QLabel(tr("X, Y"));
+    xyX_ = new QComboBox;
+    xyY_ = new QComboBox;
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        xyX_->addItem(tr("CH%1").arg(ch + 1));
+        xyY_->addItem(tr("CH%1").arg(ch + 1));
+    }
+    xyX_->setToolTip(tr("Channel on the x axis"));
+    xyY_->setToolTip(tr("Channel on the y axis"));
     auto *rateRow = new QHBoxLayout;
     rateRow->addWidget(effectiveRate_);
     rateRow->addStretch();
@@ -231,8 +240,13 @@ HorizontalDock::HorizontalDock(SettingsModel *model, QWidget *parent)
     auto *recordRow = new QHBoxLayout;
     recordRow->addWidget(recordLength_);
     recordRow->addStretch();
-    recordRow->addWidget(new QLabel(tr("Lines")));
+    // X-Y joins no samples: its channel choice takes the place of the lines.
+    interpolationLabel_ = new QLabel(tr("Lines"));
+    recordRow->addWidget(interpolationLabel_);
     recordRow->addWidget(interpolation_);
+    recordRow->addWidget(xyLabel_);
+    recordRow->addWidget(xyX_);
+    recordRow->addWidget(xyY_);
     layout->addRow(tr("Record length"), recordRow);
     average_ = new QComboBox;
     average_->addItem(tr("Off"), 1);
@@ -269,6 +283,14 @@ HorizontalDock::HorizontalDock(SettingsModel *model, QWidget *parent)
         if (i >= 0)
             model_->edit([&](ScopeSettings &s) { s.format = processing::DisplayFormat(i); });
     });
+    connect(xyX_, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (i >= 0)
+            model_->edit([&](ScopeSettings &s) { s.xy_x = i; });
+    });
+    connect(xyY_, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (i >= 0)
+            model_->edit([&](ScopeSettings &s) { s.xy_y = i; });
+    });
     connect(interpolation_, &QComboBox::currentIndexChanged, this, [this](int i) {
         if (i >= 0)
             model_->edit([&](ScopeSettings &s) { s.interpolation = processing::Interpolation(i); });
@@ -285,7 +307,7 @@ void HorizontalDock::updateFromModel()
 {
     const auto &s = model_->scope();
     QSignalBlocker b1(timebase_), b2(fixedRate_), b3(sampleRate_), b4(recordLength_), b5(peakDetect_), b6(average_), b7(interpolation_),
-        b8(format_);
+        b8(format_), b9(xyX_), b10(xyY_);
     bool fixed = s.sample_rate > 0;
     timebase_->setCurrentIndex(s.timebase);
     timebase_->setEnabled(!fixed);
@@ -304,6 +326,13 @@ void HorizontalDock::updateFromModel()
     peakDetect_->setChecked(s.peak_detect);
     interpolation_->setCurrentIndex(int(s.interpolation));
     format_->setCurrentIndex(int(s.format));
+    xyX_->setCurrentIndex(s.xy_x);
+    xyY_->setCurrentIndex(s.xy_y);
+    const bool xy = s.format != processing::DisplayFormat::YT;
+    for (QWidget *w : {static_cast<QWidget *>(xyLabel_), static_cast<QWidget *>(xyX_), static_cast<QWidget *>(xyY_)})
+        w->setVisible(xy);
+    interpolationLabel_->setVisible(!xy);
+    interpolation_->setVisible(!xy);
     int averageIndex = average_->findData(s.average);
     average_->setCurrentIndex(averageIndex < 0 ? 0 : averageIndex);
     average_->setEnabled(!s.roll());

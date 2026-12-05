@@ -118,13 +118,16 @@ int main()
         check(a.sameDeviceSettings(b), "inversion leaves the device settings alone");
     }
 
-    // X-Y takes the first two enabled channels.
+    // X-Y of the chosen channels, while both are on.
     {
         ScopeSettings xy;
+        xy.xy_x = 3;
+        xy.xy_y = 0;
+        check(xy.xy_channels() == std::pair{-1, -1}, "x-y needs both chosen channels on");
+        xy.channels[3].enabled = true;
+        check(xy.xy_channels() == std::pair{3, 0}, "x = CH4, y = CH1");
         xy.channels[0].enabled = false;
-        check(xy.xy_channels() == std::pair{-1, -1}, "x-y needs two channels");
-        xy.channels[1].enabled = xy.channels[3].enabled = xy.channels[2].enabled = true;
-        check(xy.xy_channels() == std::pair{1, 2}, "x-y of the first two enabled channels");
+        check(xy.xy_channels() == std::pair{-1, -1}, "no x-y while the y channel is off");
     }
 
     std::printf("scope settings tests: %d failures\n", failures);

@@ -42,6 +42,8 @@ struct ScopeSettings {
     int average = 1; // frames averaged; 1 is off (display only, not in roll mode)
     Interpolation interpolation = Interpolation::Sinc; // display only
     DisplayFormat format = DisplayFormat::YT;          // display only
+    int xy_x = 0;                                      // X-Y: channel on x, display only
+    int xy_y = 1;                                      // X-Y: channel on y, display only
     int trigger_source = 0;
     bool trigger_falling = false;
     TriggerType trigger_type = TriggerType::Edge;
@@ -82,8 +84,7 @@ struct ScopeSettings {
     // The probe factor with the sign of the inversion: volts computed with it
     // are those of the inverted channel.
     double signed_probe(int channel) const;
-    // X-Y: the first two enabled channels drive x and y; {-1, -1} with
-    // fewer than two.
+    // X-Y: the channels on x and y; {-1, -1} while one of them is off.
     std::pair<int, int> xy_channels() const;
     // Values of the math channel for a frame captured with these settings;
     // empty when it is off or a source channel has no samples.

@@ -285,8 +285,9 @@ void ScopeWidget::updateLabels()
                              .arg(siFormat(s.math.scale, QString::fromUtf8(processing::mathUnit(s.math.operation)), 3)),
                          model_->color(processing::MATH_TRACE));
     if (s.format != processing::DisplayFormat::YT) {
-        auto [x, y] = s.xy_channels();
-        parts << unbroken(x < 0 ? tr("X-Y needs two channels") : tr("X-Y: X CH%1, Y CH%2").arg(x + 1).arg(y + 1));
+        parts << unbroken(s.xy_channels().first < 0
+                              ? tr("X-Y: turn on CH%1 and CH%2").arg(s.xy_x + 1).arg(s.xy_y + 1)
+                              : tr("X-Y: X CH%1, Y CH%2").arg(s.xy_x + 1).arg(s.xy_y + 1));
     }
     const double secondsPerDiv = s.window(labelRate_).samples_per_div / labelRate_;
     parts << unbroken(tr("%1/div, %2/s").arg(siFormat(secondsPerDiv, "s", 3), siFormat(labelRate_, "Sa", 3)));
@@ -352,7 +353,7 @@ void ScopeWidget::updateFromModel()
     overview_->setVisible(!s.roll() && yt);
     triggerPositionSlider_->setVisible(yt);
     markerSlider_->setVisible(yt);
-    view_->setFormat(s.format, std::max(0, s.xy_channels().second));
+    view_->setFormat(s.format, s.xy_y);
     updateZoom(model_->zoom());
     triggerPositionSlider_->setColor(0, model_->color(s.trigger_source));
 }

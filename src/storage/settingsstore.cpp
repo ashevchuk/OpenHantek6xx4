@@ -112,6 +112,8 @@ processing::ScopeSettings loadScope(Store &store)
     for (int i = 0; i < processing::DISPLAY_FORMAT_COUNT; i++)
         if (format == processing::displayFormatName(processing::DisplayFormat(i)))
             s.format = processing::DisplayFormat(i);
+    s.xy_x = std::clamp(h.value("xyX", s.xy_x + 1).toInt() - 1, 0, h6xx4::CHANNELS - 1);
+    s.xy_y = std::clamp(h.value("xyY", s.xy_y + 1).toInt() - 1, 0, h6xx4::CHANNELS - 1);
     auto t = group(store, "trigger");
     s.trigger_source = std::clamp(t.value("source", s.trigger_source + 1).toInt() - 1, 0, h6xx4::CHANNELS - 1);
     s.trigger_falling = t.value("slope", "rising").toString() == "falling";
@@ -185,6 +187,8 @@ void saveScope(Store &store, const processing::ScopeSettings &s)
     h.setValue("average", s.average);
     h.setValue("interpolation", processing::interpolationName(s.interpolation));
     h.setValue("format", processing::displayFormatName(s.format));
+    h.setValue("xyX", s.xy_x + 1);
+    h.setValue("xyY", s.xy_y + 1);
     auto t = group(store, "trigger");
     t.setValue("source", s.trigger_source + 1);
     t.setValue("slope", s.trigger_falling ? "falling" : "rising");

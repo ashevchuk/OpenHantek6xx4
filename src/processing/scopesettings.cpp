@@ -101,11 +101,9 @@ const char *displayFormatName(DisplayFormat f)
 
 std::pair<int, int> ScopeSettings::xy_channels() const
 {
-    int found[2] = {-1, -1}, count = 0;
-    for (int ch = 0; ch < h6xx4::CHANNELS && count < 2; ch++)
-        if (channels[ch].enabled)
-            found[count++] = ch;
-    return count == 2 ? std::pair{found[0], found[1]} : std::pair{-1, -1};
+    if (!channels[xy_x].enabled || !channels[xy_y].enabled)
+        return {-1, -1};
+    return {xy_x, xy_y};
 }
 
 std::vector<double> ScopeSettings::math_values(const h6xx4::Frame &frame) const
