@@ -42,6 +42,7 @@ private:
     void showRecord(const Acquired &a);
     void saveFrame();
     void exportFrameCsv();
+    void exportImage();
     // The file to write, from a dialog; empty when cancelled.
     QString chooseSavePath(const QString &title, const QString &filter, const QString &suffix);
     void applyAutoset(const processing::ScopeSettings &result, processing::AutosetOutcome outcome);

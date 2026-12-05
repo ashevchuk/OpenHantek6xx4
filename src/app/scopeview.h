@@ -18,9 +18,12 @@
 #include <QOpenGLShaderProgram>
 #include <QOpenGLVertexArrayObject>
 #include <QOpenGLWidget>
+#include <QVector2D>
 
 #include <array>
 #include <memory>
+
+class QPainter;
 
 class ScopeView : public QOpenGLWidget {
     Q_OBJECT
@@ -50,6 +53,9 @@ public:
     void setChannelVisible(int channel, bool visible);
     // A reference trace drawn behind the channels; empty hides it.
     void setReference(const processing::Trace &trace);
+    // Paints what the screen shows (traces, cursors, grid) into screen with
+    // QPainter, for image files.
+    void paintTo(QPainter &painter, const QRectF &screen) const;
     // The selected cursor follows the mouse.
     void setCursors(const processing::Cursors &cursors, int selected);
 
@@ -70,6 +76,12 @@ private:
     void generateGrid();
     void drawGrid();
     void drawCursors();
+    // Line pairs in divisions of each visible cursor.
+    struct CursorLines {
+        QColor color;
+        std::vector<QVector2D> va;
+    };
+    std::vector<CursorLines> cursorLines() const;
     QMatrix4x4 zoomMatrix() const;
     bool cursorVisible(int index) const;
     QColor cursorColor(int index) const;

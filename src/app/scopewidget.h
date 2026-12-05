@@ -36,6 +36,10 @@ public:
     void showRecord(const processing::RecordExtent &extent, double triggerX);
     // description: what the reference shows; empty with an empty trace.
     void setReference(const processing::Trace &trace, const QString &description);
+    // Writes the main screen with the labels under it (also when they are
+    // hidden) to path, as SVG for a .svg suffix and PNG otherwise; throws
+    // std::runtime_error with a message for the user.
+    void exportImage(const QString &path) const;
     // The settings the frame on screen was captured with, for the labels.
     void showLabels(const processing::ScopeSettings &settings, double sampleRate);
 

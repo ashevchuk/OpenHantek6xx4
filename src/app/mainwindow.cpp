@@ -63,6 +63,10 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *
     csvAction->setShortcut(Qt::CTRL | Qt::Key_E);
     csvAction->setToolTip(tr("Write the frame on screen as volts per channel against time (Ctrl+E)"));
     connect(csvAction, &QAction::triggered, this, &MainWindow::exportFrameCsv);
+    auto *imageAction = fileToolbar->addAction(tr("Export image…"));
+    imageAction->setShortcut(Qt::CTRL | Qt::Key_I);
+    imageAction->setToolTip(tr("Write the screen with its labels as PNG or SVG (Ctrl+I)"));
+    connect(imageAction, &QAction::triggered, this, &MainWindow::exportImage);
     auto *calibrationAction = fileToolbar->addAction(tr("Calibration…"));
     calibrationAction->setToolTip(tr("Zero-offset calibration of the device, with EEPROM backup and restore"));
     connect(calibrationAction, &QAction::triggered, this, [this] {
@@ -398,6 +402,27 @@ void MainWindow::exportFrameCsv()
         statusBar()->showMessage(tr("Exported %1").arg(path), FILE_MESSAGE_MS);
     } catch (const std::exception &e) {
         QMessageBox::warning(this, tr("Export CSV"), QString::fromUtf8(e.what()));
+    }
+}
+
+void MainWindow::exportImage()
+{
+    QString name = QDateTime::currentDateTime().toString("'screen-'yyyyMMdd-HHmmss.'png'");
+    const QString png = tr("PNG images (*.png)"), svg = tr("SVG drawings (*.svg)");
+    QString filter;
+    QString path = QFileDialog::getSaveFileName(this, tr("Export image"), QDir(fileDirectory_).filePath(name),
+                                                png + ";;" + svg, &filter);
+    if (path.isEmpty())
+        return;
+    QString suffix = QFileInfo(path).suffix().toLower();
+    if (suffix != "png" && suffix != "svg")
+        path += filter == svg ? ".svg" : ".png";
+    fileDirectory_ = QFileInfo(path).absolutePath();
+    try {
+        scope_->exportImage(path);
+        statusBar()->showMessage(tr("Exported %1").arg(path), FILE_MESSAGE_MS);
+    } catch (const std::exception &e) {
+        QMessageBox::warning(this, tr("Export image"), QString::fromUtf8(e.what()));
     }
 }
 

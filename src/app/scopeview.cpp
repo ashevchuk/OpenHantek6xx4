@@ -320,30 +320,42 @@ QColor ScopeView::cursorColor(int index) const
 // Time markers are vertical lines, voltage markers horizontal lines, and a
 // cursor measuring both is the rectangle between its markers. Horizontal
 // lines reach beyond the screen so that they span the zoomed view too.
-void ScopeView::drawCursors()
+std::vector<ScopeView::CursorLines> ScopeView::cursorLines() const
 {
     const float w = DIVS_TIME * 2, h = DIVS_VOLTAGE / 2;
-    std::vector<QVector2D> va;
-    std::vector<std::pair<int, QColor>> ranges; // first vertex, colour
+    std::vector<CursorLines> out;
     for (int index = 0; index < processing::CURSOR_COUNT; index++) {
         if (!cursorVisible(index))
             continue;
         const auto &c = cursors_[index];
-        ranges.emplace_back(int(va.size()), cursorColor(index));
+        CursorLines lines{cursorColor(index), {}};
+        auto &va = lines.va;
         float x0 = float(c.x[0]), x1 = float(c.x[1]), y0 = float(c.y[0]), y1 = float(c.y[1]);
         switch (c.shape) {
         case processing::CursorShape::Time:
-            va.insert(va.end(), {{x0, -h}, {x0, h}, {x1, -h}, {x1, h}});
+            va = {{x0, -h}, {x0, h}, {x1, -h}, {x1, h}};
             break;
         case processing::CursorShape::Voltage:
-            va.insert(va.end(), {{-w, y0}, {w, y0}, {-w, y1}, {w, y1}});
+            va = {{-w, y0}, {w, y0}, {-w, y1}, {w, y1}};
             break;
         case processing::CursorShape::Both:
-            va.insert(va.end(), {{x0, y0}, {x1, y0}, {x1, y0}, {x1, y1}, {x1, y1}, {x0, y1}, {x0, y1}, {x0, y0}});
+            va = {{x0, y0}, {x1, y0}, {x1, y0}, {x1, y1}, {x1, y1}, {x0, y1}, {x0, y1}, {x0, y0}};
             break;
         case processing::CursorShape::Off:
             break;
         }
+        out.push_back(std::move(lines));
+    }
+    return out;
+}
+
+void ScopeView::drawCursors()
+{
+    std::vector<QVector2D> va;
+    std::vector<std::pair<int, QColor>> ranges; // first vertex, colour
+    for (const auto &lines : cursorLines()) {
+        ranges.emplace_back(int(va.size()), lines.color);
+        va.insert(va.end(), lines.va.begin(), lines.va.end());
     }
     if (va.empty())
         return;
@@ -466,14 +478,25 @@ void ScopeView::wheelEvent(QWheelEvent *event)
 
 // The static grid: dotted division lines, axes with sub-division ticks and
 // crosses at the division points, and the border.
-void ScopeView::generateGrid()
-{
+namespace {
+
+// The static grid in divisions: dotted division lines (points), axes with
+// sub-division ticks and crosses at the division points (line pairs), and
+// the border (a loop).
+struct GridGeometry {
     std::vector<QVector2D> va;
+    int start[3] = {};
+    int count[3] = {};
+};
+
+GridGeometry gridGeometry()
+{
+    GridGeometry g;
+    auto &va = g.va;
     int item = 0;
-    int start[GRID_ITEMS] = {};
 
     // Dotted vertical and horizontal division lines.
-    start[item] = 0;
+    g.start[item] = 0;
     for (int vDiv = 1; vDiv < DIVS_TIME / 2; ++vDiv)
         for (int dot = 1; dot < DIVS_VOLTAGE / 2 * DIVS_SUB; ++dot) {
             float p = float(dot) / DIVS_SUB;
@@ -486,10 +509,10 @@ void ScopeView::generateGrid()
             float p = float(dot) / DIVS_SUB;
             va.insert(va.end(), {{-p, -float(hDiv)}, {p, -float(hDiv)}, {-p, float(hDiv)}, {p, float(hDiv)}});
         }
-    gridCounts_[item] = int(va.size()) - start[item];
+    g.count[item] = int(va.size()) - g.start[item];
 
     // Axes, their sub-division ticks and small crosses at division points.
-    start[++item] = int(va.size());
+    g.start[++item] = int(va.size());
     va.insert(va.end(), {{-DIVS_TIME / 2, 0}, {DIVS_TIME / 2, 0}, {0, -DIVS_VOLTAGE / 2}, {0, DIVS_VOLTAGE / 2}});
     for (int line = 1; line < DIVS_TIME / 2 * DIVS_SUB; ++line) {
         float p = float(line) / DIVS_SUB;
@@ -507,16 +530,27 @@ void ScopeView::generateGrid()
                     float x = sx * float(vDiv), y = sy * float(hDiv);
                     va.insert(va.end(), {{x - d, y}, {x + d, y}, {x, y - d}, {x, y + d}});
                 }
-    gridCounts_[item] = int(va.size()) - start[item];
+    g.count[item] = int(va.size()) - g.start[item];
 
     // Border.
-    start[++item] = int(va.size());
+    g.start[++item] = int(va.size());
     va.insert(va.end(), {{-DIVS_TIME / 2, -DIVS_VOLTAGE / 2},
                          {DIVS_TIME / 2, -DIVS_VOLTAGE / 2},
                          {DIVS_TIME / 2, DIVS_VOLTAGE / 2},
                          {-DIVS_TIME / 2, DIVS_VOLTAGE / 2}});
-    gridCounts_[item] = int(va.size()) - start[item];
+    g.count[item] = int(va.size()) - g.start[item];
+    return g;
+}
 
+} // namespace
+
+void ScopeView::generateGrid()
+{
+    const GridGeometry g = gridGeometry();
+    const auto &va = g.va;
+    const int *start = g.start;
+    for (int i = 0; i < GRID_ITEMS; i++)
+        gridCounts_[i] = g.count[i];
     grid_.create();
     grid_.bind();
     grid_.setUsagePattern(QOpenGLBuffer::StaticDraw);
@@ -529,6 +563,116 @@ void ScopeView::generateGrid()
         program_->setAttributeBuffer(vertexLocation_, GL_FLOAT, int(start[i] * sizeof(QVector2D)), 2, 0);
     }
     grid_.release();
+}
+
+namespace {
+
+// Clips the segment a-b to r (Liang-Barsky); false when nothing of it is
+// inside. Image files clip themselves: SVG Tiny, which QSvgGenerator
+// writes, has no clip paths.
+bool clipSegment(QPointF &a, QPointF &b, const QRectF &r)
+{
+    double t0 = 0, t1 = 1;
+    const double dx = b.x() - a.x(), dy = b.y() - a.y();
+    const double p[4] = {-dx, dx, -dy, dy};
+    const double q[4] = {a.x() - r.left(), r.right() - a.x(), a.y() - r.top(), r.bottom() - a.y()};
+    for (int i = 0; i < 4; i++) {
+        if (p[i] == 0) {
+            if (q[i] < 0)
+                return false;
+            continue;
+        }
+        double t = q[i] / p[i];
+        if (p[i] < 0)
+            t0 = std::max(t0, t);
+        else
+            t1 = std::min(t1, t);
+    }
+    if (t0 > t1)
+        return false;
+    const QPointF start = a;
+    a = start + t0 * QPointF(dx, dy);
+    b = start + t1 * QPointF(dx, dy);
+    return true;
+}
+
+// The parts of a polyline inside r.
+std::vector<QPolygonF> clipPolyline(const QPolygonF &line, const QRectF &r)
+{
+    std::vector<QPolygonF> parts;
+    for (int k = 0; k + 1 < line.size(); k++) {
+        QPointF a = line[k], b = line[k + 1];
+        if (!clipSegment(a, b, r))
+            continue;
+        if (parts.empty() || parts.back().last() != a)
+            parts.push_back(QPolygonF{a});
+        parts.back() << b;
+    }
+    return parts;
+}
+
+} // namespace
+
+void ScopeView::paintTo(QPainter &p, const QRectF &screen) const
+{
+    auto toPixels = [&](double x, double y) {
+        return QPointF(screen.left() + (x / DIVS_TIME + 0.5) * screen.width(),
+                       screen.top() + (0.5 - y / DIVS_VOLTAGE) * screen.height());
+    };
+    auto polyline = [&](const processing::Trace &t, const QColor &color) {
+        if (t.size() < 2)
+            return;
+        QPolygonF line;
+        line.reserve(int(t.size() / 2));
+        for (size_t k = 0; k + 1 < t.size(); k += 2)
+            line << toPixels(t[k], t[k + 1]);
+        p.setPen(QPen(color, 1));
+        for (const auto &part : clipPolyline(line, screen))
+            p.drawPolyline(part);
+    };
+    p.save();
+    p.fillRect(screen, BACKGROUND);
+    if (format_ != processing::DisplayFormat::YT) {
+        if (format_ == processing::DisplayFormat::XYDots) {
+            p.setPen(QPen(colors_[xyColorChannel_], 1.5));
+            for (size_t k = 0; k + 1 < pendingXY_.size(); k += 2) {
+                QPointF point = toPixels(pendingXY_[k], pendingXY_[k + 1]);
+                if (screen.contains(point))
+                    p.drawPoint(point);
+            }
+        } else {
+            polyline(pendingXY_, colors_[xyColorChannel_]);
+        }
+    } else {
+        polyline(pendingReference_, REFERENCE_COLOR);
+        for (int t = 0; t < processing::TRACE_COUNT; t++) {
+            if (!visible_[t])
+                continue;
+            polyline(pendingSpectra_[t], colors_[t].darker(SPECTRUM_DARKER));
+            polyline(pendingTraces_[t], colors_[t]);
+        }
+        for (const auto &lines : cursorLines()) {
+            p.setPen(QPen(lines.color, 1));
+            for (size_t k = 0; k + 1 < lines.va.size(); k += 2) {
+                QPointF a = toPixels(lines.va[k].x(), lines.va[k].y());
+                QPointF b = toPixels(lines.va[k + 1].x(), lines.va[k + 1].y());
+                if (clipSegment(a, b, screen))
+                    p.drawLine(a, b);
+            }
+        }
+    }
+    const GridGeometry g = gridGeometry();
+    p.setPen(QPen(GRID, 1));
+    for (int k = g.start[0]; k < g.start[0] + g.count[0]; k++)
+        p.drawPoint(toPixels(g.va[size_t(k)].x(), g.va[size_t(k)].y()));
+    p.setPen(QPen(AXES, 1));
+    for (int k = g.start[1]; k + 1 < g.start[1] + g.count[1]; k += 2)
+        p.drawLine(toPixels(g.va[size_t(k)].x(), g.va[size_t(k)].y()),
+                   toPixels(g.va[size_t(k + 1)].x(), g.va[size_t(k + 1)].y()));
+    p.setPen(QPen(BORDER, 1));
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(screen);
+    p.restore();
 }
 
 void ScopeView::drawGrid()

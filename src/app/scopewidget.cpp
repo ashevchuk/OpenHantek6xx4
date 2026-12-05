@@ -10,13 +10,19 @@
 
 #include <h6xx4/names.h>
 
+#include <QFileInfo>
 #include <QGridLayout>
+#include <QImage>
+#include <QPainter>
+#include <QSvgGenerator>
+#include <QTextDocument>
 #include <QLabel>
 #include <QSignalBlocker>
 #include <QStringList>
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 
 namespace {
 
@@ -358,4 +364,57 @@ void ScopeWidget::updateFromModel()
     view_->setFormat(s.format, s.xy_y);
     updateZoom(model_->zoom());
     triggerPositionSlider_->setColor(0, model_->color(s.trigger_source));
+}
+
+namespace {
+
+constexpr int EXPORT_PIXELS_PER_DIV = 80;
+constexpr int EXPORT_MARGIN = 16;
+constexpr int EXPORT_FONT_PIXELS = 14;
+const QColor EXPORT_TEXT(0xe0, 0xe0, 0xe0);
+
+} // namespace
+
+void ScopeWidget::exportImage(const QString &path) const
+{
+    const QRectF screen(EXPORT_MARGIN, EXPORT_MARGIN, processing::DIVS_TIME * EXPORT_PIXELS_PER_DIV,
+                        processing::DIVS_VOLTAGE * EXPORT_PIXELS_PER_DIV);
+    QTextDocument labels;
+    QFont font = labels.defaultFont();
+    font.setPixelSize(EXPORT_FONT_PIXELS);
+    labels.setDefaultFont(font);
+    labels.setDefaultStyleSheet(QStringLiteral("body { color: %1; }").arg(EXPORT_TEXT.name()));
+    labels.setHtml(QStringLiteral("<body>%1</body>").arg(labels_->text()));
+    labels.setTextWidth(screen.width());
+    const QSize size(int(screen.width()) + 2 * EXPORT_MARGIN,
+                     int(screen.bottom() + EXPORT_MARGIN / 2 + labels.size().height()) + EXPORT_MARGIN);
+    auto paint = [&](QPainter &p) {
+        p.setRenderHint(QPainter::Antialiasing);
+        p.fillRect(QRect(QPoint(0, 0), size), Qt::black);
+        view_->paintTo(p, screen);
+        p.translate(screen.left(), screen.bottom() + EXPORT_MARGIN / 2);
+        labels.drawContents(&p);
+    };
+    if (QFileInfo(path).suffix().compare(QStringLiteral("svg"), Qt::CaseInsensitive) == 0) {
+        QSvgGenerator svg;
+        svg.setFileName(path);
+        svg.setSize(size);
+        svg.setViewBox(QRect(QPoint(0, 0), size));
+        svg.setTitle(QStringLiteral("OpenHantek6xx4"));
+        QPainter p;
+        if (!p.begin(&svg))
+            throw std::runtime_error(tr("Cannot write %1").arg(path).toStdString());
+        paint(p);
+        p.end();
+        // QSvgGenerator does not report write errors; an empty file is one.
+        if (QFileInfo(path).size() == 0)
+            throw std::runtime_error(tr("Cannot write %1").arg(path).toStdString());
+        return;
+    }
+    QImage image(size, QImage::Format_RGB32);
+    QPainter p(&image);
+    paint(p);
+    p.end();
+    if (!image.save(path, "PNG"))
+        throw std::runtime_error(tr("Cannot write %1").arg(path).toStdString());
 }

@@ -13,7 +13,7 @@ if(OH6XX4_WERROR)
     add_compile_options(-Werror)
 endif()
 
-find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets OpenGL OpenGLWidgets)
+find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets OpenGL OpenGLWidgets Svg)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBUSB REQUIRED IMPORTED_TARGET libusb-1.0)
 pkg_check_modules(FFTW REQUIRED IMPORTED_TARGET fftw3)
