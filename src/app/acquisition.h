@@ -14,6 +14,8 @@
 #include "processing/scopesettings.h"
 #include "processing/traces.h"
 
+#include <decode/decoder.h>
+
 #include <h6xx4/device.h>
 
 #include <QMutex>
@@ -36,6 +38,14 @@ struct Acquired {
     std::array<processing::Trace, processing::TRACE_COUNT> spectrumTraces; // empty unless shown
     processing::Trace mathTrace; // empty when the math channel is off
     processing::Trace xyTrace; // empty in Y-T or without two channels
+    // Protocol decoding of the whole record, when on: the annotation rows of
+    // the protocol, the annotations, why decoding failed, and where sample i
+    // is on screen: x = decodeX0 + i * decodeDx divisions.
+    std::vector<std::string> decodeRows;
+    std::vector<decode::Annotation> annotations;
+    std::string decodeError;
+    double decodeX0 = 0;
+    double decodeDx = 0;
     processing::Measurements mathMeasurements; // not valid when it is off
     processing::CursorScales cursorScales;
 };

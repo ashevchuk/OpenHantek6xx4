@@ -2,6 +2,7 @@
 
 #include "docks.h"
 
+#include "decodedocks.h"
 #include "format.h"
 #include "recorderdock.h"
 #include "settingsmodel.h"
@@ -72,13 +73,16 @@ ResultDocks addDocks(QMainWindow *window, SettingsModel *model)
     auto *trigger = new TriggerDock(model, window);
     auto *spectrum = new SpectrumDock(model, window);
     auto *math = new MathDock(model, window);
+    auto *decodeSettings = new DecodeDock(model, window);
     window->addDockWidget(Qt::RightDockWidgetArea, trigger);
     window->addDockWidget(Qt::RightDockWidgetArea, spectrum);
     window->addDockWidget(Qt::RightDockWidgetArea, math);
+    window->addDockWidget(Qt::RightDockWidgetArea, decodeSettings);
     // The spectrum and math settings share tabs with the trigger to keep
     // the column short enough for small screens.
     window->tabifyDockWidget(trigger, spectrum);
     window->tabifyDockWidget(spectrum, math);
+    window->tabifyDockWidget(math, decodeSettings);
     trigger->raise();
     // The right column keeps its full height; measurements go below the screen.
     window->setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
@@ -88,10 +92,13 @@ ResultDocks addDocks(QMainWindow *window, SettingsModel *model)
     window->addDockWidget(Qt::BottomDockWidgetArea, cursors);
     auto *recorder = new RecorderDock(window);
     window->addDockWidget(Qt::BottomDockWidgetArea, recorder);
+    auto *decoded = new DecodedDock(window);
+    window->addDockWidget(Qt::BottomDockWidgetArea, decoded);
     window->tabifyDockWidget(measurements, cursors);
     window->tabifyDockWidget(cursors, recorder);
+    window->tabifyDockWidget(recorder, decoded);
     measurements->raise();
-    return {measurements, cursors, recorder};
+    return {measurements, cursors, recorder, decoded};
 }
 
 ChannelDock::ChannelDock(SettingsModel *model, QWidget *parent)

@@ -17,6 +17,7 @@
 
 class ColorBox;
 class CursorDock;
+class DecodedDock;
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
@@ -36,6 +37,7 @@ struct ResultDocks {
     MeasurementsDock *measurements;
     CursorDock *cursors;
     RecorderDock *recorder;
+    DecodedDock *decoded;
 };
 
 // Adds all docks to the window; new docks are registered here.

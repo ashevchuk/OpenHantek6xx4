@@ -12,8 +12,11 @@
 #include "processing/scopesettings.h"
 #include "processing/traces.h"
 
+#include <decode/decoder.h>
+
 #include <QWidget>
 
+class DecodeView;
 class LevelSlider;
 class OverviewBar;
 class QGridLayout;
@@ -40,6 +43,10 @@ public:
     // hidden) to path, as SVG for a .svg suffix and PNG otherwise; throws
     // std::runtime_error with a message for the user.
     void exportImage(const QString &path) const;
+    // Protocol annotations of the frame on screen (see DecodeView); hidden
+    // when shown is false.
+    void showDecoded(bool shown, const std::vector<std::string> &rows,
+                     const std::vector<decode::Annotation> &annotations, double x0, double dx, const std::string &error);
     // The settings the frame on screen was captured with, for the labels.
     void showLabels(const processing::ScopeSettings &settings, double sampleRate);
 
@@ -56,6 +63,7 @@ private:
     ScopeView *zoomView_;
     QLabel *zoomLabel_;
     QLabel *labels_;
+    DecodeView *decodeView_;
     processing::ScopeSettings labelSettings_;
     double labelRate_ = 0; // 0 before the first frame: no labels
     QString reference_;

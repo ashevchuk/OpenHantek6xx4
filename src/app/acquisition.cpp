@@ -2,6 +2,8 @@
 
 #include "acquisition.h"
 
+#include "processing/logic.h"
+
 #include <h6xx4/description.h>
 
 #include <QMutexLocker>
@@ -178,6 +180,59 @@ void Acquisition::configure()
     }
 }
 
+namespace {
+
+// Hysteresis of the logic threshold, in codes of the channel: above the
+// noise of one or two codes.
+constexpr double HYSTERESIS_CODES = 3;
+
+void decodeFrame(const h6xx4::Frame &frame, const processing::ScopeSettings &settings, Acquired &a)
+{
+    const auto &d = settings.decode;
+    const decode::Protocol *protocol = decode::findProtocol(d.protocol);
+    if (!protocol) {
+        a.decodeError = decode::initError().empty() ? "unknown protocol " + d.protocol : decode::initError();
+        return;
+    }
+    a.decodeRows = protocol->rows;
+    if (settings.roll()) {
+        a.decodeError = "no decoding in roll mode";
+        return;
+    }
+    std::vector<std::vector<uint8_t>> lines;
+    std::map<std::string, int> bits;
+    for (const auto &c : protocol->channels) {
+        auto it = d.channels.find(c.id);
+        if (it == d.channels.end() || frame.codes[it->second].empty()) {
+            if (!c.optional) {
+                a.decodeError = "set the channel " + c.name + (it == d.channels.end() ? "" : " (that channel is off)");
+                return;
+            }
+            continue;
+        }
+        const int ch = it->second;
+        const double lsb = h6xx4::volts_per_code(frame.settings.vdiv[ch], float(settings.channels[ch].probe));
+        bits[c.id] = int(lines.size());
+        lines.push_back(processing::toLogic(processing::volts(frame, ch, settings.signed_probe(ch)), d.threshold[ch],
+                                            HYSTERESIS_CODES * std::fabs(lsb)));
+    }
+    if (lines.empty()) {
+        a.decodeError = "set a channel to decode";
+        return;
+    }
+    auto result = decode::run(d.protocol, bits, d.options, processing::packLogic(lines), frame.sample_rate);
+    a.annotations = std::move(result.annotations);
+    a.decodeError = result.error;
+    const long n = long(lines.front().size());
+    a.decodeX0 = processing::recordExtent(n, frame.settings.depth, frame.settings.trigger_position, frame.sample_rate,
+                                          a.window)
+                     .first
+                 - a.window.offset_divs;
+    a.decodeDx = 1.0 / a.window.samples_per_div;
+}
+
+} // namespace
+
 std::shared_ptr<Acquired> analyse(h6xx4::Frame frame, const processing::ScopeSettings &settings,
                                   processing::Analyzer &analyzer)
 {
@@ -206,6 +261,8 @@ std::shared_ptr<Acquired> analyse(h6xx4::Frame frame, const processing::ScopeSet
             a->spectrumTraces[t] = processing::spectrumTrace(all[t], settings.spectrum_db_per_div,
                                                              settings.spectrum_hz_per_div, settings.spectrum_zero_divs[t]);
     a->cursorScales = processing::cursorScales(frame, a->window, settings, all);
+    if (!settings.decode.protocol.empty())
+        decodeFrame(frame, settings, *a);
     a->frame = std::move(frame);
     return a;
 }

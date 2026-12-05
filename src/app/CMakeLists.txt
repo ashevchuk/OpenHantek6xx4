@@ -3,6 +3,7 @@ qt_standard_project_setup()
 qt_add_executable(openhantek6xx4
     acquisition.cpp
     calibrationwizard.cpp
+    decodedocks.cpp
     docks.cpp
     format.cpp
     main.cpp
@@ -12,7 +13,8 @@ qt_add_executable(openhantek6xx4
     scopewidget.cpp
     settingsmodel.cpp
     widgets/colorbox.cpp
+    widgets/decodeview.cpp
     widgets/levelslider.cpp
     widgets/overviewbar.cpp
 )
-target_link_libraries(openhantek6xx4 PRIVATE processing storage Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets Qt6::Svg)
+target_link_libraries(openhantek6xx4 PRIVATE processing storage decode Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets Qt6::Svg)

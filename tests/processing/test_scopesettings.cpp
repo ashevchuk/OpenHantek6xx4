@@ -149,13 +149,15 @@ int main()
         now.spectrum_db_per_div = 5;
         now.spectrum_hz_per_div = 100;
         now.window_function = WindowFunction::Hann;
+        now.decode.protocol = "spi";
+        now.decode.threshold[2] = 3.0;
         auto s = captured.with_display(now);
         check(s.channels[0].vdiv == 3 && s.timebase == 12, "the device settings stay those of the capture");
         check(s.channels[0].invert && s.view_offset == 2.5 && s.interpolation == Interpolation::Step
                   && s.format == DisplayFormat::XYLines && s.xy_x == 3 && s.xy_y == 2 && s.math == now.math
                   && s.spectrum == now.spectrum && s.spectrum_zero_divs == now.spectrum_zero_divs
                   && s.spectrum_db_per_div == 5 && s.spectrum_hz_per_div == 100
-                  && s.window_function == WindowFunction::Hann,
+                  && s.window_function == WindowFunction::Hann && s.decode == now.decode,
               "the display settings are those of now");
     }
 

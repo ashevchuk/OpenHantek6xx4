@@ -8,6 +8,7 @@
 
 #include <QSettings>
 #include <QString>
+#include <QStringList>
 
 namespace {
 
@@ -69,6 +70,12 @@ QString cursorGroup(int index)
     QString trace = ch == processing::MATH_TRACE ? QStringLiteral("Math") : QString::number(ch + 1);
     return processing::isSpectrumCursor(index) ? QStringLiteral("spectrumCursor%1").arg(trace)
                                                : QStringLiteral("cursor%1").arg(trace);
+}
+
+// "threshold1".."threshold4"
+QByteArray thresholdKey(int channel)
+{
+    return QByteArray("threshold") + char('1' + channel);
 }
 
 double loadSpectrumZero(const QVariant &value)
@@ -156,6 +163,22 @@ processing::ScopeSettings loadScope(Store &store)
     s.math.zero_divs = std::clamp(m.value("zero", s.math.zero_divs).toDouble(), -processing::DIVS_VOLTAGE / 2,
                                   processing::DIVS_VOLTAGE / 2);
     s.spectrum[processing::MATH_TRACE] = m.value("spectrum", false).toBool();
+    auto d = group(store, "decode");
+    s.decode.protocol = d.value("protocol").toString().toStdString();
+    // "id=value" entries; the value may hold '=' itself.
+    for (const QString &entry : d.value("channels").toStringList()) {
+        int eq = entry.indexOf('=');
+        int ch = eq > 0 ? entry.mid(eq + 1).toInt() - 1 : -1;
+        if (ch >= 0 && ch < h6xx4::CHANNELS)
+            s.decode.channels[entry.left(eq).toStdString()] = ch;
+    }
+    for (const QString &entry : d.value("options").toStringList()) {
+        int eq = entry.indexOf('=');
+        if (eq > 0)
+            s.decode.options[entry.left(eq).toStdString()] = entry.mid(eq + 1).toStdString();
+    }
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
+        s.decode.threshold[ch] = d.value(thresholdKey(ch).constData(), s.decode.threshold[ch]).toDouble();
     s.spectrum_zero_divs[processing::MATH_TRACE] =
         loadSpectrumZero(m.value("spectrumZero", s.spectrum_zero_divs[processing::MATH_TRACE]));
     return s;
@@ -208,6 +231,17 @@ void saveScope(Store &store, const processing::ScopeSettings &s)
     m.setValue("zero", s.math.zero_divs);
     m.setValue("spectrum", s.spectrum[processing::MATH_TRACE]);
     m.setValue("spectrumZero", s.spectrum_zero_divs[processing::MATH_TRACE]);
+    auto d = group(store, "decode");
+    d.setValue("protocol", QString::fromStdString(s.decode.protocol));
+    QStringList channels, options;
+    for (const auto &[id, ch] : s.decode.channels)
+        channels << QStringLiteral("%1=%2").arg(QString::fromStdString(id)).arg(ch + 1);
+    for (const auto &[id, value] : s.decode.options)
+        options << QString::fromStdString(id) + '=' + QString::fromStdString(value);
+    d.setValue("channels", channels);
+    d.setValue("options", options);
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
+        d.setValue(thresholdKey(ch).constData(), s.decode.threshold[ch]);
     auto sp = group(store, "spectrum");
     sp.setValue("dbPerDiv", s.spectrum_db_per_div);
     sp.setValue("hzPerDiv", s.spectrum_hz_per_div);

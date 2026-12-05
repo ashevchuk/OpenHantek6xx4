@@ -4,6 +4,7 @@
 
 #include "acquisition.h"
 #include "calibrationwizard.h"
+#include "decodedocks.h"
 #include "docks.h"
 #include "format.h"
 #include "recorderdock.h"
@@ -47,6 +48,7 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *
     measurements_ = docks.measurements;
     cursors_ = docks.cursors;
     recorder_ = docks.recorder;
+    decoded_ = docks.decoded;
     measurementTimer_.start();
 
     auto *fileToolbar = addToolBar(tr("File"));
@@ -142,6 +144,7 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *
         QSignalBlocker block(runAction_);
         runAction_->setChecked(false);
         updateRunAction();
+        showStoppedFrame();
     });
 
     connect(acquisition_, &Acquisition::autosetFinished, this, &MainWindow::applyAutoset);
@@ -190,6 +193,16 @@ void MainWindow::setRunning(bool running)
         recorder_->pausePlayback();
     acquisition_->setRunning(running);
     updateRunAction();
+    if (!running)
+        showStoppedFrame();
+}
+
+// While running, measurements and decoded tables follow the frames at most
+// every MEASUREMENT_INTERVAL_MS; once stopped they show the frame on screen.
+void MainWindow::showStoppedFrame()
+{
+    if (shown_)
+        showFrame(shown_, true);
 }
 
 void MainWindow::single()
@@ -268,10 +281,16 @@ void MainWindow::showFrame(const std::shared_ptr<const Acquired> &a, bool measur
     scope_->showTraces(a->traces, a->spectrumTraces, a->mathTrace, a->xyTrace, a->cursorScales[processing::MARKERS]);
     showRecord(*a);
     scope_->showLabels(a->settings, a->frame.sample_rate);
+    scope_->showDecoded(!a->settings.decode.protocol.empty() && a->settings.format == processing::DisplayFormat::YT,
+                        a->decodeRows, a->annotations, a->decodeX0, a->decodeDx, a->decodeError);
     cursors_->showScales(a->cursorScales);
     if (measurementsNow || measurementTimer_.elapsed() >= MEASUREMENT_INTERVAL_MS) {
         measurementTimer_.restart();
         measurements_->showMeasurements(a->measurements, a->mathMeasurements, a->settings.math.operation);
+        const auto &f = a->frame;
+        decoded_->showAnnotations(
+            a->decodeRows, a->annotations, f.sample_rate,
+            double(processing::trigger_index(f.settings.depth, f.settings.trigger_position, f.sample_rate)));
     }
 }
 

@@ -94,6 +94,10 @@ FrameFile sample()
     f.settings.format = processing::DisplayFormat::XYDots;
     f.settings.xy_x = 3;
     f.settings.xy_y = 0;
+    f.settings.decode.protocol = "uart";
+    f.settings.decode.channels = {{"rx", 3}, {"tx", 0}};
+    f.settings.decode.options = {{"baudrate", "9600"}, {"format", "ascii"}, {"odd", "a=b"}};
+    f.settings.decode.threshold = {1.4, 0.8, 2.5, -1.25};
     f.serial = "64D00335";
     f.fpgaVersion = 0xd001;
     f.pcbVersion = "V1.06";
@@ -119,7 +123,7 @@ bool sameSettings(const processing::ScopeSettings &a, const processing::ScopeSet
            && a.spectrum_db_per_div == b.spectrum_db_per_div && a.spectrum_hz_per_div == b.spectrum_hz_per_div
            && a.window_function == b.window_function && a.math == b.math && a.spectrum == b.spectrum
            && a.spectrum_zero_divs == b.spectrum_zero_divs && a.format == b.format && a.xy_x == b.xy_x
-           && a.xy_y == b.xy_y;
+           && a.xy_y == b.xy_y && a.decode == b.decode;
 }
 
 bool sameDeviceSettings(const h6xx4::Settings &a, const h6xx4::Settings &b)

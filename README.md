@@ -4,14 +4,17 @@ Linux oscilloscope application for the Hantek 6254BD (USB 04b5:6cde):
 four channels up to 1 GSa/s, edge and pulse-width hardware trigger, roll
 mode, measurements, spectrum (FFT), cursors, autoset, a math channel, X-Y
 display, a reference trace, averaging, sin(x)/x interpolation, frame
-files, CSV and PNG/SVG export, a recorder and zero-offset calibration.
+files, CSV and PNG/SVG export, a recorder, protocol decoding (UART, I2C,
+SPI, CAN, 1-Wire) and zero-offset calibration.
 
 Design and plan: `docs/plans/`.
 
 ## Build
 
 Dependencies: CMake >= 3.21, a C++17 compiler, Qt 6.2 or newer (Widgets, OpenGL, OpenGLWidgets, Svg),
-libusb-1.0, FFTW3.
+libusb-1.0, FFTW3. Optional: libsigrokdecode (0.5.3 or newer, with its
+Python decoders) for protocol decoding; without it, or with
+`-DOH6XX4_DECODE=OFF`, the application is built without decoding.
 
 ```
 cmake -B build
@@ -37,6 +40,17 @@ export the screen as PNG or SVG.
 Settings that only change the display (view offset, interpolation,
 inversion, spectra, math, X-Y) also apply to a stopped or opened frame.
 From 500 ms/div the device streams in roll mode.
+
+## Protocol decoding
+
+The *Decode* tab chooses a protocol (UART, I2C, SPI, CAN or 1-Wire, the
+decoders of sigrok), the scope channel of each of its lines with the
+logic threshold of that channel, and the decoder's options. The whole
+record of each frame is turned into logic levels (threshold with a
+hysteresis of three codes) and decoded; the annotations appear in lanes
+under the screen and in the *Decoded* tab as a table from the trigger.
+Decoding is a display setting, so it also works on stopped, opened and
+recorded frames; not in roll mode.
 
 ## Files
 
@@ -77,7 +91,9 @@ back. Keep the first backup, which holds the vendor's calibration.
   and spectrum, cursors, autoset (against a simulated device), averaging
   and the math channel;
 - `storage_framefile`, `storage_recording`: frame files, CSV and
-  recording directories.
+  recording directories;
+- `processing_logic`, `decode_protocols` (with libsigrokdecode): logic
+  levels, and UART, I2C, SPI and 1-Wire decoded from synthesised signals.
 
 ### Hardware regression
 

@@ -72,6 +72,7 @@ ScopeSettings ScopeSettings::with_display(const ScopeSettings &display) const
     s.xy_x = display.xy_x;
     s.xy_y = display.xy_y;
     s.math = display.math;
+    s.decode = display.decode;
     s.spectrum = display.spectrum;
     s.spectrum_zero_divs = display.spectrum_zero_divs;
     s.spectrum_db_per_div = display.spectrum_db_per_div;

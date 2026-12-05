@@ -5,6 +5,7 @@
 #include "format.h"
 #include "scopeview.h"
 #include "settingsmodel.h"
+#include "widgets/decodeview.h"
 #include "widgets/levelslider.h"
 #include "widgets/overviewbar.h"
 
@@ -51,8 +52,8 @@ constexpr int spectrumHandle(int trace)
 }
 
 // Grid rows: the record overview, the trigger position slider, the main
-// screen with the sliders around it, the marker slider, the labels, the
-// zoom label and the zoomed view.
+// screen with the sliders around it, the marker slider, the protocol
+// annotations, the labels, the zoom label and the zoomed view.
 enum Row {
     OverviewRow,
     TriggerPositionRow,
@@ -60,6 +61,7 @@ enum Row {
     ScreenRow,
     MarkerRow,
     MarkerRowEnd,
+    DecodeRow,
     LabelsRow,
     ZoomLabelRow,
     ZoomRow
@@ -104,6 +106,8 @@ ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent
     overview_ = new OverviewBar(this);
     zoomView_ = new ScopeView(true, this);
     zoomLabel_ = new QLabel(this);
+    decodeView_ = new DecodeView(this);
+    decodeView_->hide();
     labels_ = new QLabel(this);
     labels_->setTextFormat(Qt::RichText);
     // Long labels wrap instead of widening the window.
@@ -164,6 +168,7 @@ ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent
     layout->setColumnStretch(2, 1);
     layout->setRowMinimumHeight(MarkerRow, zeroSlider_->postMargin());
     layout->addWidget(markerSlider_, MarkerRow, 1, 2, 3, Qt::AlignTop);
+    layout->addWidget(decodeView_, DecodeRow, 2);
     layout->addWidget(labels_, LabelsRow, 2);
     layout->addWidget(zoomLabel_, ZoomLabelRow, 2);
     layout->addWidget(zoomView_, ZoomRow, 2);
@@ -256,6 +261,15 @@ void ScopeWidget::setReference(const processing::Trace &trace, const QString &de
     updateLabels();
 }
 
+void ScopeWidget::showDecoded(bool shown, const std::vector<std::string> &rows,
+                              const std::vector<decode::Annotation> &annotations, double x0, double dx,
+                              const std::string &error)
+{
+    decodeView_->setVisible(shown);
+    if (shown)
+        decodeView_->setAnnotations(rows, annotations, x0, dx, error);
+}
+
 void ScopeWidget::showLabels(const processing::ScopeSettings &settings, double sampleRate)
 {
     labelSettings_ = settings;
@@ -285,6 +299,9 @@ void ScopeWidget::updateLabels()
             text += tr(" inv");
         parts << colored(text, model_->color(ch));
     }
+    if (!s.decode.protocol.empty())
+        if (const auto *protocol = decode::findProtocol(s.decode.protocol))
+            parts << unbroken(tr("Decode %1").arg(QString::fromStdString(protocol->name)));
     if (s.math.enabled)
         parts << colored(tr("M = CH%1 %2 CH%3 %4/div")
                              .arg(s.math.source_a + 1)
@@ -386,13 +403,23 @@ void ScopeWidget::exportImage(const QString &path) const
     labels.setDefaultStyleSheet(QStringLiteral("body { color: %1; }").arg(EXPORT_TEXT.name()));
     labels.setHtml(QStringLiteral("<body>%1</body>").arg(labels_->text()));
     labels.setTextWidth(screen.width());
-    const QSize size(int(screen.width()) + 2 * EXPORT_MARGIN,
-                     int(screen.bottom() + EXPORT_MARGIN / 2 + labels.size().height()) + EXPORT_MARGIN);
+    // The annotation lanes at the screen's width, between the screen and the labels.
+    const int lanesHeight = decodeView_->isVisible() ? decodeView_->height() : 0;
+    const double lanesTop = screen.bottom() + (lanesHeight ? EXPORT_MARGIN / 2 : 0);
+    const double labelsTop = lanesTop + lanesHeight + EXPORT_MARGIN / 2;
+    const QSize size(int(screen.width()) + 2 * EXPORT_MARGIN, int(labelsTop + labels.size().height()) + EXPORT_MARGIN);
     auto paint = [&](QPainter &p) {
         p.setRenderHint(QPainter::Antialiasing);
         p.fillRect(QRect(QPoint(0, 0), size), Qt::black);
         view_->paintTo(p, screen);
-        p.translate(screen.left(), screen.bottom() + EXPORT_MARGIN / 2);
+        if (lanesHeight) {
+            p.save();
+            p.translate(screen.left(), lanesTop);
+            p.scale(screen.width() / std::max(1, decodeView_->width()), 1);
+            decodeView_->render(&p, QPoint(), QRegion(), QWidget::DrawChildren);
+            p.restore();
+        }
+        p.translate(screen.left(), labelsTop);
         labels.drawContents(&p);
     };
     if (QFileInfo(path).suffix().compare(QStringLiteral("svg"), Qt::CaseInsensitive) == 0) {

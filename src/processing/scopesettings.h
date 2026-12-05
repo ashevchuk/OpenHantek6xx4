@@ -12,6 +12,8 @@
 #include <h6xx4/protocol.h>
 
 #include <array>
+#include <map>
+#include <string>
 
 namespace processing {
 
@@ -30,6 +32,20 @@ struct ChannelSettings {
     int zero_code = h6xx4::SCREEN_CENTER_CODE; // screen code (0..255) of 0 V: the vertical position
     bool bandwidth_limit = false;
     bool invert = false; // display and measurements only; the trigger sees the signal
+};
+
+// Protocol decoding of the frames (display only); an empty protocol is off.
+struct DecodeSettings {
+    std::string protocol;                        // "uart", "i2c", ... (src/decode)
+    std::map<std::string, int> channels;         // decoder channel id -> scope channel 0..3
+    std::map<std::string, std::string> options;  // decoder option id -> value as text
+    std::array<double, h6xx4::CHANNELS> threshold{1.4, 1.4, 1.4, 1.4}; // logic threshold, volts at the probe tip
+
+    bool operator==(const DecodeSettings &o) const
+    {
+        return protocol == o.protocol && channels == o.channels && options == o.options && threshold == o.threshold;
+    }
+    bool operator!=(const DecodeSettings &o) const { return !(*this == o); }
 };
 
 struct ScopeSettings {
@@ -64,6 +80,7 @@ struct ScopeSettings {
     WindowFunction window_function = WindowFunction::Hamming;
 
     MathSettings math; // display only
+    DecodeSettings decode;
 
     uint8_t mask() const;
     // Timebases from 500 ms/div stream in roll mode, unless an explicit
