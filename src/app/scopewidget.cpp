@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QSignalBlocker>
 
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -22,6 +23,13 @@ constexpr double POSITION_STEP = 0.01;                   // 1 % of the record
 constexpr double HALF_WIDTH = processing::DIVS_TIME / 2;
 constexpr double MARKER_STEP = processing::DIVS_TIME / 100;
 const QColor MARKERS_COLOR(0xe0, 0xe0, 0xe0);
+
+// The view offset as a fraction of the screen width; the trigger position
+// arrow sits at the trigger position minus this.
+double viewShift(const processing::ScopeSettings &s)
+{
+    return s.roll() ? 0 : s.view_offset / processing::DIVS_TIME;
+}
 
 // Grid rows: the trigger position slider, the main screen with the
 // sliders around it, the marker slider, the zoom label and the zoomed view.
@@ -91,7 +99,9 @@ ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent
         model_->edit([&](processing::ScopeSettings &s) { s.set_trigger_divs(value); });
     });
     connect(triggerPositionSlider_, &LevelSlider::valueChanged, this, [this](int, double value) {
-        model_->edit([&](processing::ScopeSettings &s) { s.trigger_position = int(std::lround(value * 100)); });
+        model_->edit([&](processing::ScopeSettings &s) {
+            s.trigger_position = std::clamp(int(std::lround((value + viewShift(s)) * 100)), 0, 100);
+        });
     });
     connect(markerSlider_, &LevelSlider::valueChanged, this, [this](int marker, double value) {
         auto c = model_->cursor(processing::MARKERS);
@@ -187,7 +197,12 @@ void ScopeWidget::updateFromModel()
         triggerLevelSlider_->setIndexVisible(unsigned(ch), enabled && ch == s.trigger_source);
     }
     triggerLevelSlider_->setValue(s.trigger_source, s.trigger_divs());
-    triggerPositionSlider_->setValue(0, s.trigger_position / 100.0);
+    // With the view moved off the trigger, the overview bar marks it.
+    const double triggerOnScreen = s.trigger_position / 100.0 - viewShift(s);
+    const bool triggerVisible = triggerOnScreen > -1e-9 && triggerOnScreen < 1 + 1e-9;
+    triggerPositionSlider_->setIndexVisible(0, triggerVisible);
+    if (triggerVisible)
+        triggerPositionSlider_->setValue(0, triggerOnScreen);
     overview_->setOffset(s.view_offset);
     overview_->setVisible(!s.roll());
     triggerPositionSlider_->setColor(0, model_->color(s.trigger_source));
