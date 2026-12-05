@@ -63,3 +63,7 @@ add_test(NAME storage_framefile COMMAND test_framefile)
 add_executable(test_pulse protocol/test_pulse.cpp)
 target_link_libraries(test_pulse PRIVATE h6xx4)
 add_test(NAME protocol_pulse COMMAND test_pulse)
+
+add_executable(test_averager processing/test_averager.cpp)
+target_link_libraries(test_averager PRIVATE processing)
+add_test(NAME processing_averager COMMAND test_averager)

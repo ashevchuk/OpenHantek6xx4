@@ -205,7 +205,17 @@ HorizontalDock::HorizontalDock(SettingsModel *model, QWidget *parent)
     layout->addRow(fixedRate_, sampleRate_);
     layout->addRow(tr("Sample rate"), effectiveRate_);
     layout->addRow(tr("Record length"), recordLength_);
-    layout->addRow(peakDetect_);
+    average_ = new QComboBox;
+    average_->addItem(tr("Off"), 1);
+    for (int n : {2, 4, 8, 16, 32, 64, 128})
+        average_->addItem(tr("%1 frames").arg(n), n);
+    average_->setToolTip(tr("Average consecutive frames against noise (not in roll mode)"));
+    auto *acquisitionRow = new QHBoxLayout;
+    acquisitionRow->addWidget(peakDetect_);
+    acquisitionRow->addStretch();
+    acquisitionRow->addWidget(new QLabel(tr("Average")));
+    acquisitionRow->addWidget(average_);
+    layout->addRow(acquisitionRow);
     dockBody(this, layout);
 
     connect(timebase_, &QComboBox::currentIndexChanged, this, [this](int i) {
@@ -226,6 +236,10 @@ HorizontalDock::HorizontalDock(SettingsModel *model, QWidget *parent)
     });
     connect(peakDetect_, &QCheckBox::toggled, this,
             [this](bool on) { model_->edit([&](ScopeSettings &s) { s.peak_detect = on; }); });
+    connect(average_, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (i >= 0)
+            model_->edit([&](ScopeSettings &s) { s.average = average_->itemData(i).toInt(); });
+    });
     connect(model_, &SettingsModel::changed, this, &HorizontalDock::updateFromModel);
     updateFromModel();
 }
@@ -233,7 +247,7 @@ HorizontalDock::HorizontalDock(SettingsModel *model, QWidget *parent)
 void HorizontalDock::updateFromModel()
 {
     const auto &s = model_->scope();
-    QSignalBlocker b1(timebase_), b2(fixedRate_), b3(sampleRate_), b4(recordLength_), b5(peakDetect_);
+    QSignalBlocker b1(timebase_), b2(fixedRate_), b3(sampleRate_), b4(recordLength_), b5(peakDetect_), b6(average_);
     bool fixed = s.sample_rate > 0;
     timebase_->setCurrentIndex(s.timebase);
     timebase_->setEnabled(!fixed);
@@ -250,6 +264,9 @@ void HorizontalDock::updateFromModel()
     recordLength_->setCurrentIndex(recordLength_->findData(d.depth));
     recordLength_->setEnabled(!d.roll);
     peakDetect_->setChecked(s.peak_detect);
+    int averageIndex = average_->findData(s.average);
+    average_->setCurrentIndex(averageIndex < 0 ? 0 : averageIndex);
+    average_->setEnabled(!s.roll());
 }
 
 TriggerDock::TriggerDock(SettingsModel *model, QWidget *parent)

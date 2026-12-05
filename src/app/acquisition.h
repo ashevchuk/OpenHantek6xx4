@@ -9,6 +9,7 @@
 
 #include "processing/analysis.h"
 #include "processing/autoset.h"
+#include "processing/averager.h"
 #include "processing/cursors.h"
 #include "processing/scopesettings.h"
 #include "processing/traces.h"
@@ -106,6 +107,7 @@ private:
 
     processing::ScopeSettings settings_;
     processing::Analyzer analyzer_;
+    processing::Averager averager_;
     h6xx4::Settings deviceSettings_;
     h6xx4::RollState rollState_;
     std::array<std::deque<uint8_t>, h6xx4::CHANNELS> rollBuffer_;

@@ -33,6 +33,7 @@ struct ScopeSettings {
     uint32_t record_length = 4096;
     double view_offset = 0; // divisions the view is moved within the record; display only
     bool peak_detect = false;
+    int average = 1; // frames averaged; 1 is off (display only, not in roll mode)
     int trigger_source = 0;
     bool trigger_falling = false;
     TriggerType trigger_type = TriggerType::Edge;

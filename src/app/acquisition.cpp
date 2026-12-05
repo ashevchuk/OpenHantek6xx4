@@ -160,6 +160,7 @@ void Acquisition::configure()
         displayChanged_ = false;
     }
     deviceSettings_ = settings_.to_device();
+    averager_.reset();
     rollState_ = {};
     for (auto &b : rollBuffer_)
         b.clear();
@@ -220,7 +221,10 @@ void Acquisition::captureFrame()
         }
         msleep(STATUS_POLL_MS);
     }
-    publish(device_->read_frame(deviceSettings_, status));
+    h6xx4::Frame frame = device_->read_frame(deviceSettings_, status);
+    if (settings_.average > 1)
+        frame = averager_.add(frame, settings_.average);
+    publish(std::move(frame));
     setState(deviceSettings_.auto_sweep ? "Auto" : "Triggered");
     if (settings_.sweep == processing::Sweep::Single) {
         running_ = false;

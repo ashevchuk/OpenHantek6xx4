@@ -76,6 +76,7 @@ private:
     QLabel *effectiveRate_;
     QComboBox *recordLength_;
     QCheckBox *peakDetect_;
+    QComboBox *average_;
 };
 
 class TriggerDock : public QDockWidget {
