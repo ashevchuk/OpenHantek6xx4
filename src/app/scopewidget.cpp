@@ -8,9 +8,12 @@
 #include "widgets/levelslider.h"
 #include "widgets/overviewbar.h"
 
+#include <h6xx4/names.h>
+
 #include <QGridLayout>
 #include <QLabel>
 #include <QSignalBlocker>
+#include <QStringList>
 
 #include <algorithm>
 #include <cmath>
@@ -31,9 +34,53 @@ double viewShift(const processing::ScopeSettings &s)
     return s.roll() ? 0 : s.view_offset / processing::DIVS_TIME;
 }
 
-// Grid rows: the trigger position slider, the main screen with the
-// sliders around it, the marker slider, the zoom label and the zoomed view.
-enum Row { OverviewRow, TriggerPositionRow, TopMarginRow, ScreenRow, MarkerRow, MarkerRowEnd, ZoomLabelRow, ZoomRow };
+const QColor REFERENCE_LABEL_COLOR(0xa0, 0xa0, 0xa0); // as ScopeView draws the reference
+
+// Grid rows: the record overview, the trigger position slider, the main
+// screen with the sliders around it, the marker slider, the labels, the
+// zoom label and the zoomed view.
+enum Row {
+    OverviewRow,
+    TriggerPositionRow,
+    TopMarginRow,
+    ScreenRow,
+    MarkerRow,
+    MarkerRowEnd,
+    LabelsRow,
+    ZoomLabelRow,
+    ZoomRow
+};
+
+// A label part that wraps to the next line only as a whole.
+QString unbroken(const QString &text)
+{
+    return text.toHtmlEscaped().replace(QLatin1Char(' '), QStringLiteral("&nbsp;"));
+}
+
+QString colored(const QString &text, const QColor &color)
+{
+    return QStringLiteral("<span style=\"color:%1\">%2</span>").arg(color.name(), unbroken(text));
+}
+
+QString triggerText(const processing::ScopeSettings &s)
+{
+    static const char *const sweeps[] = {QT_TRANSLATE_NOOP("ScopeWidget", "Auto"),
+                                         QT_TRANSLATE_NOOP("ScopeWidget", "Normal"),
+                                         QT_TRANSLATE_NOOP("ScopeWidget", "Single")};
+    static const char *const conditions[] = {"=", "≠", ">", "<"};
+    const QString sweep = ScopeWidget::tr(sweeps[static_cast<int>(s.sweep)]);
+    const QString level = siFormat(s.trigger_volts, "V", 3);
+    if (s.trigger_type == processing::TriggerType::PulseWidth)
+        return ScopeWidget::tr("%1, CH%2 %3, %4pulse %5 %6")
+            .arg(sweep)
+            .arg(s.trigger_source + 1)
+            .arg(level, s.pulse_positive ? "+" : "−", QString::fromUtf8(conditions[s.pulse_condition]),
+                 siFormat(s.pulse_width, "s", 3));
+    return ScopeWidget::tr("%1, CH%2 %3 %4")
+        .arg(sweep)
+        .arg(s.trigger_source + 1)
+        .arg(s.trigger_falling ? "↓" : "↑", level);
+}
 
 } // namespace
 
@@ -43,6 +90,11 @@ ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent
     overview_ = new OverviewBar(this);
     zoomView_ = new ScopeView(true, this);
     zoomLabel_ = new QLabel(this);
+    labels_ = new QLabel(this);
+    labels_->setTextFormat(Qt::RichText);
+    // Long labels wrap instead of widening the window.
+    labels_->setWordWrap(true);
+    labels_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
     zeroSlider_ = new LevelSlider(Qt::RightArrow);
     zeroSlider_->setToolTip(tr("Channel 0 V position, drag the channel name up or down"));
@@ -89,6 +141,7 @@ ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent
     layout->setColumnStretch(2, 1);
     layout->setRowMinimumHeight(MarkerRow, zeroSlider_->postMargin());
     layout->addWidget(markerSlider_, MarkerRow, 1, 2, 3, Qt::AlignTop);
+    layout->addWidget(labels_, LabelsRow, 2);
     layout->addWidget(zoomLabel_, ZoomLabelRow, 2);
     layout->addWidget(zoomView_, ZoomRow, 2);
 
@@ -160,10 +213,50 @@ void ScopeWidget::showTraces(const std::array<processing::Trace, h6xx4::CHANNELS
     updateZoomLabel();
 }
 
-void ScopeWidget::setReference(const processing::Trace &trace)
+void ScopeWidget::setReference(const processing::Trace &trace, const QString &description)
 {
     view_->setReference(trace);
     zoomView_->setReference(trace);
+    reference_ = description;
+    updateLabels();
+}
+
+void ScopeWidget::showLabels(const processing::ScopeSettings &settings, double sampleRate)
+{
+    labelSettings_ = settings;
+    labelRate_ = sampleRate;
+    updateLabels();
+}
+
+void ScopeWidget::updateLabels()
+{
+    if (labelRate_ <= 0) {
+        labels_->clear();
+        return;
+    }
+    const auto &s = labelSettings_;
+    QStringList parts;
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        const auto &c = s.channels[ch];
+        if (!c.enabled)
+            continue;
+        QString text = tr("CH%1 %2/div %3")
+                           .arg(ch + 1)
+                           .arg(siFormat(s.volts_per_div(ch), "V", 3),
+                                QString::fromUtf8(h6xx4::COUPLING_NAMES[c.coupling].data()));
+        if (c.bandwidth_limit)
+            text += tr(" BW");
+        if (c.invert)
+            text += tr(" inv");
+        parts << colored(text, model_->color(ch));
+    }
+    const double secondsPerDiv = s.window(labelRate_).samples_per_div / labelRate_;
+    parts << unbroken(tr("%1/div, %2/s").arg(siFormat(secondsPerDiv, "s", 3), siFormat(labelRate_, "Sa", 3)));
+    parts << (s.roll() ? unbroken(tr("Roll"))
+                       : unbroken(tr("Trigger")) + "&nbsp;" + colored(triggerText(s), model_->color(s.trigger_source)));
+    if (!reference_.isEmpty())
+        parts << colored(tr("REF %1").arg(reference_), REFERENCE_LABEL_COLOR);
+    labels_->setText(parts.join(QStringLiteral("&nbsp;&nbsp; ")));
 }
 
 void ScopeWidget::showRecord(const processing::RecordExtent &extent, double triggerX)
@@ -182,6 +275,7 @@ void ScopeWidget::updateColors()
         triggerLevelSlider_->setColor(unsigned(ch), c);
     }
     triggerPositionSlider_->setColor(0, model_->color(model_->scope().trigger_source));
+    updateLabels();
 }
 
 void ScopeWidget::updateFromModel()

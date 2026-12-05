@@ -249,6 +249,7 @@ void MainWindow::showFrame(const std::shared_ptr<const Acquired> &a, bool measur
     shown_ = a;
     scope_->showTraces(a->traces, a->spectrumTraces, a->cursorScales[processing::MARKERS]);
     showRecord(*a);
+    scope_->showLabels(a->settings, a->frame.sample_rate);
     cursors_->showScales(a->cursorScales);
     if (measurementsNow || measurementTimer_.elapsed() >= MEASUREMENT_INTERVAL_MS) {
         measurementTimer_.restart();
@@ -258,8 +259,7 @@ void MainWindow::showFrame(const std::shared_ptr<const Acquired> &a, bool measur
 
 void MainWindow::setReference(const processing::Trace &trace, const QString &description)
 {
-    reference_ = description;
-    scope_->setReference(trace);
+    scope_->setReference(trace, description);
     statusBar()->showMessage(description.isEmpty() ? tr("Reference cleared") : tr("Reference: %1").arg(description),
                              FILE_MESSAGE_MS);
 }

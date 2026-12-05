@@ -62,5 +62,4 @@ private:
     bool showingFile_ = false;              // a frame from a file, until acquisition runs again
     processing::Analyzer stoppedAnalyzer_; // for opened and stopped frames, in the GUI thread
     QString fileDirectory_;
-    QString reference_; // what the reference trace shows; empty without one
 };
