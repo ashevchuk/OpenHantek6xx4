@@ -2,9 +2,15 @@ qt_standard_project_setup()
 
 qt_add_executable(openhantek6xx4
     acquisition.cpp
+    docks.cpp
+    format.cpp
     main.cpp
     mainwindow.cpp
     scopeview.cpp
+    scopewidget.cpp
+    settingsmodel.cpp
     settingsstore.cpp
+    widgets/colorbox.cpp
+    widgets/levelslider.cpp
 )
 target_link_libraries(openhantek6xx4 PRIVATE processing Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets)

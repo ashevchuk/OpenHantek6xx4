@@ -72,6 +72,14 @@ sudo udevadm control --reload-rules
 
 Then replug the device.
 
+## Credits
+
+Parts of the user interface come from OpenHantek6022
+(https://github.com/OpenHantek/OpenHantek6022): the OpenGL scope drawing
+(`src/app/scopeview.*`, derived from its `glscope`) and the `LevelSlider`
+and `ColorBox` widgets (`src/app/widgets/`, with their original copyright
+headers).
+
 ## License
 
 GPL-3.0-or-later, see `LICENSE`.

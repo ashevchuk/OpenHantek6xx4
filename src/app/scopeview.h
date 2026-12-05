@@ -30,7 +30,10 @@ public:
     static void setDefaultSurfaceFormat();
 
     void showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces);
-    static QColor channelColor(int channel);
+    void setChannelColor(int channel, const QColor &color);
+    // Hides a channel's trace until it is enabled again, without waiting for
+    // the next frame.
+    void setChannelVisible(int channel, bool visible);
 
 protected:
     void initializeGL() override;
@@ -63,4 +66,6 @@ private:
     int gridCounts_[GRID_ITEMS] = {};
 
     std::array<ChannelBuffer, h6xx4::CHANNELS> channels_;
+    std::array<QColor, h6xx4::CHANNELS> colors_;
+    std::array<bool, h6xx4::CHANNELS> visible_{true, true, true, true};
 };

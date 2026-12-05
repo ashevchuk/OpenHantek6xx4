@@ -22,9 +22,6 @@ const QColor AXES(0x7f, 0x7f, 0x7f);
 const QColor BORDER(0xff, 0xff, 0xff);
 const QColor GRID(0xc0, 0xc0, 0xc0);
 
-// Yellow, light blue, red, green, as in OpenHantek6022.
-const int CHANNEL_HUES[h6xx4::CHANNELS] = {60, 210, 0, 120};
-
 const char *VERTEX_SHADER = R"(
     #version 120
     attribute highp vec2 vertex;
@@ -67,9 +64,18 @@ void ScopeView::setDefaultSurfaceFormat()
     QSurfaceFormat::setDefaultFormat(format);
 }
 
-QColor ScopeView::channelColor(int channel)
+void ScopeView::setChannelColor(int channel, const QColor &color)
 {
-    return QColor::fromHsv(CHANNEL_HUES[channel], 0xff, 0xff);
+    colors_[channel] = color;
+    update();
+}
+
+void ScopeView::setChannelVisible(int channel, bool visible)
+{
+    if (visible_[channel] == visible)
+        return;
+    visible_[channel] = visible;
+    update();
 }
 
 void ScopeView::paintEvent(QPaintEvent *event)
@@ -175,9 +181,9 @@ void ScopeView::paintGL()
     program_->bind();
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
         ChannelBuffer &c = channels_[ch];
-        if (!c.points)
+        if (!c.points || !visible_[ch])
             continue;
-        program_->setUniformValue(colorLocation_, channelColor(ch));
+        program_->setUniformValue(colorLocation_, colors_[ch]);
         QOpenGLVertexArrayObject::Binder bind(&c.vao);
         gl->glDrawArrays(GL_LINE_STRIP, 0, c.points);
     }

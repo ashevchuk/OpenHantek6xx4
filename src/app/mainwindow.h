@@ -2,23 +2,20 @@
 
 #pragma once
 
-#include "processing/scopesettings.h"
-
 #include <QElapsedTimer>
 #include <QMainWindow>
 
 class Acquisition;
 class QAction;
 class QLabel;
-class ScopeView;
+class ScopeWidget;
+class SettingsModel;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
-    MainWindow(Acquisition *acquisition, const processing::ScopeSettings &settings, QWidget *parent = nullptr);
-
-    const processing::ScopeSettings &settings() const { return settings_; }
+    MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *parent = nullptr);
 
 private:
     void showAcquired();
@@ -27,8 +24,8 @@ private:
     void updateRunAction();
 
     Acquisition *acquisition_;
-    processing::ScopeSettings settings_;
-    ScopeView *view_;
+    SettingsModel *model_;
+    ScopeWidget *scope_;
     QAction *runAction_;
     QLabel *deviceLabel_;
     QLabel *stateLabel_;

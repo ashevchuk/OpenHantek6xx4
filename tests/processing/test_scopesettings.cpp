@@ -59,6 +59,21 @@ int main()
     w.sample_rate = 1e6;
     check(std::fabs(w.window(1e6).samples_per_div - 409.6) < 1e-9, "explicit rate fills the screen with the record");
 
+    ScopeSettings v;
+    v.channels[3] = {true, 5, h6xx4::DC, 10, 64, false};
+    v.trigger_source = 3;
+    check(std::fabs(v.volts_per_div(3) - 1.0) < 1e-12, "100 mV/div at the input with x10 is 1 V/div at the tip");
+    check(std::fabs(v.zero_divs(3) - (64 - 128) / 31.0) < 1e-12, "zero position in divisions");
+    v.set_zero_divs(3, 1.0);
+    check(v.channels[3].zero_code == 159, "zero position set from divisions: " + std::to_string(v.channels[3].zero_code));
+    v.set_zero_divs(3, 10);
+    check(v.channels[3].zero_code == 255, "zero position clamped");
+    v.channels[3].zero_code = 64;
+    v.set_trigger_divs(v.zero_divs(3) + 1.0); // one division above 0 V at 1 V/div
+    check(std::fabs(v.trigger_volts - 1.0) < 1e-9, "trigger volts from screen position");
+    check(v.to_device().trigger_level == 95, "and back to the same screen code");
+    check(std::fabs(v.trigger_divs() - (95 - 128) / 31.0) < 1e-12, "trigger position as the device places it");
+
     std::printf("scope settings tests: %d failures\n", failures);
     return failures ? 1 : 0;
 }

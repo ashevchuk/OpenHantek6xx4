@@ -3,7 +3,7 @@
 #include "acquisition.h"
 #include "mainwindow.h"
 #include "scopeview.h"
-#include "settingsstore.h"
+#include "settingsmodel.h"
 
 #include <QApplication>
 #include <QSettings>
@@ -16,12 +16,14 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
 
     QSettings store;
+    SettingsModel model;
+    model.load(store);
     Acquisition acquisition;
-    MainWindow window(&acquisition, loadScopeSettings(store));
+    MainWindow window(&acquisition, &model);
     window.show();
     acquisition.start();
 
     int result = app.exec();
-    saveScopeSettings(store, window.settings());
+    model.save(store);
     return result;
 }

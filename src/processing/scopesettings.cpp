@@ -67,4 +67,31 @@ ScreenWindow ScopeSettings::window(double capture_rate) const
     return w;
 }
 
+double ScopeSettings::volts_per_div(int channel) const
+{
+    const auto &v = h6xx4::vdivs[channels[channel].vdiv];
+    return static_cast<double>(v[0]) / static_cast<double>(v[1]) * channels[channel].probe;
+}
+
+double ScopeSettings::zero_divs(int channel) const
+{
+    return (channels[channel].zero_code - h6xx4::SCREEN_CENTER_CODE) / double(h6xx4::CODES_PER_DIV);
+}
+
+void ScopeSettings::set_zero_divs(int channel, double divs)
+{
+    long code = std::lround(h6xx4::SCREEN_CENTER_CODE + divs * h6xx4::CODES_PER_DIV);
+    channels[channel].zero_code = static_cast<int>(std::clamp(code, 0L, 255L));
+}
+
+double ScopeSettings::trigger_divs() const
+{
+    return (to_device().trigger_level - h6xx4::SCREEN_CENTER_CODE) / double(h6xx4::CODES_PER_DIV);
+}
+
+void ScopeSettings::set_trigger_divs(double divs)
+{
+    trigger_volts = (divs - zero_divs(trigger_source)) * volts_per_div(trigger_source);
+}
+
 } // namespace processing

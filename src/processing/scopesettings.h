@@ -49,6 +49,18 @@ struct ScopeSettings {
     // The screen window of frames captured with these settings. With an
     // explicit sample rate the whole record fills the screen.
     ScreenWindow window(double capture_rate) const;
+
+    // Volts per division at the probe tip.
+    double volts_per_div(int channel) const;
+    // Vertical position of a channel's 0 V, in divisions from the centre.
+    double zero_divs(int channel) const;
+    // Sets the 0 V position, rounded to the nearest screen code.
+    void set_zero_divs(int channel, double divs);
+    // Trigger level on screen, in divisions from the centre, as the device
+    // places it (rounded and clamped to a screen code).
+    double trigger_divs() const;
+    // Sets the trigger level from a screen position of the trigger source.
+    void set_trigger_divs(double divs);
 };
 
 } // namespace processing
