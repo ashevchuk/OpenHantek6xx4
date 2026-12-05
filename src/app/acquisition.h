@@ -8,6 +8,7 @@
 #pragma once
 
 #include "processing/analysis.h"
+#include "processing/autoset.h"
 #include "processing/cursors.h"
 #include "processing/scopesettings.h"
 #include "processing/traces.h"
@@ -42,6 +43,9 @@ public:
     // Run captures continuously (single sweep: until one frame arrived).
     void setRunning(bool running);
     bool isRunning() const { return running_; }
+    // Runs autoset from these settings between captures; autosetFinished()
+    // carries the result.
+    void requestAutoset(const processing::ScopeSettings &s);
     // The most recent result, or nullptr when none arrived since the last call.
     std::shared_ptr<const Acquired> takeLatest();
 
@@ -51,6 +55,7 @@ signals:
     void disconnected(QString reason);
     void stateChanged(QString state);
     void stoppedBySingle();
+    void autosetFinished(processing::ScopeSettings result, processing::AutosetOutcome outcome);
 
 protected:
     void run() override;
@@ -60,6 +65,10 @@ private:
     void configure();
     void captureFrame();
     void readRoll();
+    void runAutoset();
+    // Configures, lets the front end settle and captures one frame;
+    // false when interrupted.
+    bool captureOnce(const h6xx4::Settings &settings, h6xx4::Frame &frame);
     void publish(h6xx4::Frame frame);
     void setState(const QString &state);
     // Sleeps up to ms; returns early when settings change, acquisition stops
@@ -71,6 +80,8 @@ private:
     processing::ScopeSettings pending_;
     std::atomic<bool> dirty_{true};
     std::atomic<bool> running_{true};
+    std::atomic<bool> autosetRequested_{false};
+    processing::ScopeSettings autosetFrom_;
 
     processing::ScopeSettings settings_;
     processing::Analyzer analyzer_;

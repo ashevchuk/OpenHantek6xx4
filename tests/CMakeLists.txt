@@ -51,3 +51,7 @@ add_test(NAME processing_analysis COMMAND test_analysis)
 add_executable(test_cursors processing/test_cursors.cpp)
 target_link_libraries(test_cursors PRIVATE processing)
 add_test(NAME processing_cursors COMMAND test_cursors)
+
+add_executable(test_autoset processing/test_autoset.cpp)
+target_link_libraries(test_autoset PRIVATE processing)
+add_test(NAME processing_autoset COMMAND test_autoset)

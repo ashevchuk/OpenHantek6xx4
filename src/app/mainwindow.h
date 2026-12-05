@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include "processing/autoset.h"
+
 #include <QElapsedTimer>
 #include <QMainWindow>
 
@@ -21,6 +23,7 @@ public:
 
 private:
     void showAcquired();
+    void applyAutoset(const processing::ScopeSettings &result, processing::AutosetOutcome outcome);
     void setRunning(bool running);
     void single();
     void updateRunAction();

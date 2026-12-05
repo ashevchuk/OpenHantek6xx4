@@ -19,6 +19,7 @@ namespace {
 
 constexpr qint64 RATE_INTERVAL_MS = 1000;
 constexpr qint64 MEASUREMENT_INTERVAL_MS = 200; // slow enough to read the numbers
+constexpr int AUTOSET_MESSAGE_MS = 5000;
 
 } // namespace
 
@@ -42,6 +43,12 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *
     connect(runAction_, &QAction::toggled, this, &MainWindow::setRunning);
     auto *singleAction = toolbar->addAction(tr("Single"));
     connect(singleAction, &QAction::triggered, this, &MainWindow::single);
+    auto *autosetAction = toolbar->addAction(tr("Autoset"));
+    autosetAction->setToolTip(tr("Choose V/div, position, timebase and trigger for the signals"));
+    connect(autosetAction, &QAction::triggered, this, [this] {
+        statusBar()->showMessage(tr("Autoset…"));
+        acquisition_->requestAutoset(model_->scope());
+    });
     auto *zoomAction = toolbar->addAction(tr("Zoom"));
     zoomAction->setCheckable(true);
     zoomAction->setChecked(model_->zoom());
@@ -73,10 +80,31 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *
         updateRunAction();
     });
 
+    connect(acquisition_, &Acquisition::autosetFinished, this, &MainWindow::applyAutoset);
     connect(model_, &SettingsModel::changed, this, [this] { acquisition_->setSettings(model_->scope()); });
     acquisition_->setSettings(model_->scope());
     rateTimer_.start();
     resize(1280, 800);
+}
+
+void MainWindow::applyAutoset(const processing::ScopeSettings &result, processing::AutosetOutcome outcome)
+{
+    model_->edit([&](processing::ScopeSettings &s) { s = result; });
+    QString message;
+    switch (outcome) {
+    case processing::AutosetOutcome::Done:
+        message = tr("Autoset done");
+        break;
+    case processing::AutosetOutcome::NoPeriodicSignal:
+        message = tr("Autoset: no periodic signal, the timebase is unchanged");
+        break;
+    case processing::AutosetOutcome::NoSignal:
+        message = tr("Autoset: no signal found, nothing changed");
+        break;
+    }
+    statusBar()->showMessage(message, AUTOSET_MESSAGE_MS);
+    if (!runAction_->isChecked())
+        runAction_->setChecked(true); // autoset shows the result running
 }
 
 void MainWindow::setRunning(bool running)

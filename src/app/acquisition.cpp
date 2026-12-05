@@ -36,6 +36,13 @@ void Acquisition::setSettings(const processing::ScopeSettings &s)
     dirty_ = true;
 }
 
+void Acquisition::requestAutoset(const processing::ScopeSettings &s)
+{
+    QMutexLocker lock(&settingsLock_);
+    autosetFrom_ = s;
+    autosetRequested_ = true;
+}
+
 void Acquisition::setRunning(bool running)
 {
     running_ = running;
@@ -64,7 +71,7 @@ void Acquisition::pause(int ms)
 {
     auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
     while (std::chrono::steady_clock::now() < end) {
-        if (isInterruptionRequested() || dirty_ || !running_)
+        if (isInterruptionRequested() || dirty_ || !running_ || autosetRequested_)
             return;
         msleep(std::min<int>(IDLE_POLL_MS, ms));
     }
@@ -141,7 +148,7 @@ void Acquisition::captureFrame()
     unsigned int status;
     bool waiting = false;
     while (!((status = device_->read_status()) & h6xx4::STATUS_READY)) {
-        if (isInterruptionRequested() || dirty_ || !running_)
+        if (isInterruptionRequested() || dirty_ || !running_ || autosetRequested_)
             return;
         if (!waiting && !deviceSettings_.auto_sweep) {
             setState("Waiting for trigger");
@@ -179,11 +186,57 @@ void Acquisition::readRoll()
     pause(ROLL_INTERVAL_MS);
 }
 
+bool Acquisition::captureOnce(const h6xx4::Settings &settings, h6xx4::Frame &frame)
+{
+    device_->configure(settings);
+    msleep(FRONTEND_SETTLE_MS);
+    device_->rearm(settings);
+    unsigned int status;
+    while (!((status = device_->read_status()) & h6xx4::STATUS_READY)) {
+        if (isInterruptionRequested())
+            return false;
+        msleep(STATUS_POLL_MS);
+    }
+    frame = device_->read_frame(settings, status);
+    return true;
+}
+
+void Acquisition::runAutoset()
+{
+    processing::ScopeSettings from;
+    {
+        QMutexLocker lock(&settingsLock_);
+        from = autosetFrom_;
+        autosetRequested_ = false;
+    }
+    setState("Autoset…");
+    processing::Autoset autoset(from);
+    h6xx4::Frame frame;
+    while (!autoset.finished()) {
+        if (!captureOnce(autoset.captureSettings().to_device(), frame))
+            return;
+        autoset.next(frame);
+    }
+    // The device holds the last autoset capture's settings.
+    dirty_ = true;
+    emit autosetFinished(autoset.result(), autoset.outcome());
+}
+
 void Acquisition::run()
 {
     while (!isInterruptionRequested()) {
         if (!device_ && !openDevice()) {
             msleep(RECONNECT_INTERVAL_MS);
+            continue;
+        }
+        if (autosetRequested_) {
+            try {
+                runAutoset();
+            } catch (const std::exception &e) {
+                device_.reset();
+                emit disconnected(QString::fromUtf8(e.what()));
+                setState(QStringLiteral("Device lost: %1").arg(e.what()));
+            }
             continue;
         }
         if (!running_) {
