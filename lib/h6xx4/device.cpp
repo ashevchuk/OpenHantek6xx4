@@ -4,6 +4,7 @@
 
 #include <libusb.h>
 
+#include <fstream>
 #include <stdexcept>
 #include <thread>
 
@@ -25,7 +26,6 @@ constexpr uint16_t ID_ADDR = 0x15f0;
 constexpr uint16_t ID_LEN = 4;
 constexpr uint16_t CAL_OFFSET_ADDR = 0x1600;
 constexpr uint16_t CAL_GAIN_ADDR = 0x1b00;
-constexpr uint16_t CAL_OFFSET_VALID = 0xfbcf;
 constexpr size_t PCB_VERSION_OFFSET = 14;
 constexpr size_t PCB_VERSION_LEN = 5;
 constexpr size_t PCB_NUMBER_LEN = 6;
@@ -33,6 +33,7 @@ constexpr size_t SERIAL_OFFSET = 34;
 constexpr size_t SERIAL_LEN = 8;
 constexpr int FPGA_VERSION_REPEATS = 3; // the SDK sends the request three times before reading
 constexpr size_t POINTER_LEN = 5;
+constexpr auto STATUS_POLL = std::chrono::milliseconds(3); // the SDK polls every 3 ms
 
 const std::vector<uint8_t> CHECK_PAYLOAD(10, 0);
 const std::vector<uint8_t> COMMAND_BEGIN_PAYLOAD = {0x0f, 0x03, 0x03, 0x03, 0, 0, 0, 0, 0, 0};
@@ -151,6 +152,7 @@ const DeviceInfo &Device::open()
     }
 
     read_table(CAL_OFFSET_ADDR, cal_.offsets);
+    stored_offsets_ = cal_.offsets;
     offsets_calibrated_ = cal_.offsets.back() == CAL_OFFSET_VALID;
     sanitize_offsets(cal_.offsets.data());
     read_table(CAL_GAIN_ADDR, cal_.gains);
@@ -255,10 +257,59 @@ Frame Device::roll_read(const Settings &s, RollState &state)
     return split(s, read_block(address, n * count), count);
 }
 
+std::vector<uint8_t> Device::read_offset_image()
+{
+    return read_exact(REQ_EEPROM, CAL_OFFSET_ADDR, static_cast<uint16_t>(OFFSET_IMAGE_LEN));
+}
+
+void Device::write_offset_image(const std::vector<uint8_t> &image, const std::filesystem::path &backup)
+{
+    if (image.size() != OFFSET_IMAGE_LEN)
+        throw std::invalid_argument("offset table image: " + std::to_string(image.size()) + " bytes, expected "
+                                    + std::to_string(OFFSET_IMAGE_LEN));
+    if (le16(&image[OFFSET_IMAGE_LEN - 2]) != CAL_OFFSET_VALID)
+        throw std::invalid_argument("offset table image does not end with the calibration marker");
+    if (std::filesystem::exists(backup))
+        throw std::invalid_argument("backup " + backup.string() + " already exists");
+
+    auto current = read_offset_image();
+    {
+        std::ofstream out(backup, std::ios::binary);
+        out.write(reinterpret_cast<const char *>(current.data()), static_cast<std::streamsize>(current.size()));
+        out.close();
+        if (!out)
+            throw std::runtime_error("cannot write backup " + backup.string());
+    }
+
+    transport_->control_out(REQ_EEPROM, CAL_OFFSET_ADDR, image);
+    auto readback = read_offset_image();
+    if (readback != image)
+        throw UsbError("EEPROM write verify failed; the previous table is in " + backup.string(), LIBUSB_ERROR_IO);
+
+    for (size_t i = 0; i < CAL_OFFSET_LEN; i++)
+        stored_offsets_[i] = le16(&image[2 * i]);
+    cal_.offsets = stored_offsets_;
+    offsets_calibrated_ = true;
+    sanitize_offsets(cal_.offsets.data());
+}
+
 void Device::set_offset_dac(int ch, uint16_t dac)
 {
     command({static_cast<uint8_t>(ch == 0 ? 0 : 1 << (ch - 1)), 0, static_cast<uint8_t>(dac & 0xff),
              static_cast<uint8_t>(dac >> 8)});
+}
+
+unsigned int wait_ready(Device &device, std::chrono::milliseconds timeout)
+{
+    auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (true) {
+        unsigned int status = device.read_status();
+        if (status & STATUS_READY)
+            return status;
+        if (std::chrono::steady_clock::now() > deadline)
+            throw std::runtime_error("no capture within " + std::to_string(timeout.count()) + " ms");
+        Device::sleep(STATUS_POLL);
+    }
 }
 
 float code_to_volts(uint8_t code, uint8_t level, unsigned int vdiv, float probe)

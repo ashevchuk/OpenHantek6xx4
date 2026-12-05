@@ -28,6 +28,8 @@ ctest --test-dir build
   configure, capture, roll) against the recorded SDK traffic in
   `tests/data/replay.tar.xz`, including the samples read;
 - `device_layout`: the buffer layout for every channel mask.
+- `calibration`: the zero-offset algorithm and the EEPROM write path
+  (backup first, marker and size checks, read-back verification).
 
 `tests/SOURCE` names the commits the test data was taken from;
 `tests/update-reference.sh` refreshes it.
@@ -43,6 +45,21 @@ h6xx4-cli capture -o ch4.csv --channels 4 --probe 10 --vdiv 100mV --zero 64 \
     --timebase 200us --trigger-source 4 --trigger-level 1.0 --sweep normal
 h6xx4-cli roll -o roll.csv --duration 10 --channels 1,4 --timebase 500ms
 ```
+
+Zero-offset calibration needs all inputs at 0 V (probes shorted).
+`calibrate` only writes a table image file; `write-calibration` puts an
+image into the device EEPROM after saving the current one, and the same
+command with that backup as `--image` restores it:
+
+```
+h6xx4-cli backup-calibration -o original.bin
+h6xx4-cli calibrate -o new.bin
+h6xx4-cli write-calibration --image new.bin --backup before-new.bin
+h6xx4-cli write-calibration --image before-new.bin --backup new-again.bin
+```
+
+Writing a wrong table makes the zero levels wrong until a good table is
+written back; keep the first backup.
 
 ## USB access
 

@@ -12,6 +12,7 @@
 
 #include <array>
 #include <chrono>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -21,6 +22,8 @@ namespace h6xx4 {
 
 constexpr unsigned int STATUS_TRIGGERED = 0x01;
 constexpr unsigned int STATUS_READY = 0x02;
+constexpr uint16_t CAL_OFFSET_VALID = 0xfbcf; // last value of a calibrated offset table
+constexpr size_t OFFSET_IMAGE_LEN = 2 * CAL_OFFSET_LEN;
 
 struct DeviceInfo {
     uint16_t fpga_version = 0;
@@ -53,6 +56,16 @@ public:
     const Calibration &calibration() const { return cal_; }
     void set_calibration(const Calibration &cal) { cal_ = cal; }
     bool offsets_calibrated() const { return offsets_calibrated_; }
+    // The offset table as read from the EEPROM at open(), before sanitizing.
+    const std::array<uint16_t, CAL_OFFSET_LEN> &stored_offsets() const { return stored_offsets_; }
+
+    // Reads the offset table image (EEPROM 0x1600, 1154 bytes) from the device.
+    std::vector<uint8_t> read_offset_image();
+    // Writes an offset table image to the EEPROM. The current image is saved
+    // to backup first (an existing file is never overwritten), the write is
+    // read back and compared, and the tables configure() uses are updated.
+    // The image must end with the calibration marker 0xFBCF.
+    void write_offset_image(const std::vector<uint8_t> &image, const std::filesystem::path &backup);
 
     // Applies the settings and arms a capture (roll mode streams instead).
     void configure(const Settings &s);
@@ -81,7 +94,12 @@ private:
     DeviceInfo info_;
     Calibration cal_;
     bool offsets_calibrated_ = false;
+    std::array<uint16_t, CAL_OFFSET_LEN> stored_offsets_{};
 };
+
+// Polls read_status() until STATUS_READY; throws std::runtime_error after
+// timeout.
+unsigned int wait_ready(Device &device, std::chrono::milliseconds timeout);
 
 // Volts at the probe tip of one screen code.
 float code_to_volts(uint8_t code, uint8_t level, unsigned int vdiv, float probe);

@@ -1,4 +1,5 @@
 add_library(h6xx4 STATIC
+    calibration.cpp
     device.cpp
     protocol.cpp
     transport.cpp

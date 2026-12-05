@@ -31,3 +31,7 @@ add_test(NAME device_replay COMMAND test_replay ${CMAKE_CURRENT_BINARY_DIR}/repl
 add_executable(test_layout device/test_layout.cpp)
 target_link_libraries(test_layout PRIVATE h6xx4)
 add_test(NAME device_layout COMMAND test_layout)
+
+add_executable(test_calibration device/test_calibration.cpp)
+target_link_libraries(test_calibration PRIVATE h6xx4)
+add_test(NAME calibration COMMAND test_calibration)

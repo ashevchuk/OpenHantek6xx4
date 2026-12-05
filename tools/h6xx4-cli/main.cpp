@@ -4,6 +4,7 @@
 // CSV output follow hantek6254-linux/hantek6254/hantek6254.py, so captures
 // of both tools can be compared directly.
 
+#include <h6xx4/calibration.h>
 #include <h6xx4/description.h>
 #include <h6xx4/device.h>
 #include <h6xx4/names.h>
@@ -13,6 +14,7 @@
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -24,7 +26,6 @@ using Clock = std::chrono::steady_clock;
 
 namespace {
 
-constexpr auto STATUS_POLL = std::chrono::milliseconds(3); // the SDK polls every 3 ms
 constexpr auto ROLL_POLL = std::chrono::microseconds(ROLL_INTERVAL_US);
 // After relays and offset DACs change the input drifts for a few ms; the
 // capture armed by configure() records that drift and is discarded.
@@ -38,6 +39,13 @@ commands:
   capture -o FILE          capture to CSV
   roll -o FILE --duration S
                            record continuously in roll mode to CSV
+  calibrate -o FILE        zero-offset self-calibration into a table image
+                           (inputs at 0 V); the EEPROM is not changed
+  backup-calibration -o FILE
+                           save the offset table image from the EEPROM
+  write-calibration --image FILE [--backup FILE]
+                           write a table image to the EEPROM; the current
+                           image is saved first (default FILE.before-write.bin)
 
 options (capture and roll; per-channel options take one value or four):
   --channels 1,2           enabled channels (default 1)
@@ -59,6 +67,11 @@ capture only:
   --peak-detect            keep the extremes between samples
   --count 1                number of captures (numbered files)
   --timeout 10             seconds to wait for each capture
+
+calibrate only:
+  --channels 1,2,3,4       channels to calibrate
+  --base FILE              table image to start from (default: the EEPROM's)
+  --timeout 5              seconds to wait for each capture
 )";
 
 struct Args {
@@ -176,6 +189,14 @@ uint8_t trigger_code(const Settings &s, const std::array<float, CHANNELS> &probe
     if (code < 0 || code > 255)
         throw std::invalid_argument("trigger level is outside the screen of the trigger source");
     return static_cast<uint8_t>(code);
+}
+
+std::chrono::milliseconds seconds_option(const Args &a, const std::string &key, const std::string &fallback)
+{
+    double s = std::stod(a.get(key, fallback));
+    if (s <= 0)
+        throw std::invalid_argument("--" + key + " must be positive");
+    return std::chrono::milliseconds(static_cast<long>(s * 1000));
 }
 
 std::string now_iso()
@@ -316,7 +337,7 @@ int cmd_capture(const Args &a)
     check_depth(s);
 
     int count = sweep == "single" ? 1 : std::stoi(a.get("count", "1"));
-    double timeout = std::stod(a.get("timeout", "10"));
+    auto timeout = seconds_option(a, "timeout", "10");
     std::filesystem::path base = a.require("output");
     std::vector<std::filesystem::path> paths;
     for (int i = 0; i < count; i++) {
@@ -336,13 +357,7 @@ int cmd_capture(const Args &a)
     long trigger_index = static_cast<long>(s.depth) * s.trigger_position / 100;
     for (const auto &path : paths) {
         device.rearm(s); // also: the device holds a finished capture until started again
-        auto deadline = Clock::now() + std::chrono::duration<double>(timeout);
-        unsigned int status;
-        while (!((status = device.read_status()) & STATUS_READY)) {
-            if (Clock::now() > deadline)
-                throw std::runtime_error("no capture within " + a.get("timeout", "10") + " s");
-            std::this_thread::sleep_for(STATUS_POLL);
-        }
+        unsigned int status = wait_ready(device, timeout);
         Frame frame = device.read_frame(s, status);
 
         char trigger[256];
@@ -407,6 +422,89 @@ int cmd_roll(const Args &a)
     return 0;
 }
 
+std::vector<uint8_t> read_binary(const std::filesystem::path &path)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        throw std::invalid_argument("cannot read " + path.string());
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+void write_new_binary(const std::filesystem::path &path, const std::vector<uint8_t> &data)
+{
+    refuse_existing(path);
+    std::ofstream out(path, std::ios::binary);
+    out.write(reinterpret_cast<const char *>(data.data()), static_cast<std::streamsize>(data.size()));
+    out.close();
+    if (!out)
+        throw std::runtime_error("cannot write " + path.string());
+}
+
+int cmd_calibrate(const Args &a)
+{
+    std::vector<int> channels;
+    for (const auto &c : split(a.get("channels", "1,2,3,4"))) {
+        int n = std::stoi(c);
+        if (n < 1 || n > CHANNELS)
+            throw std::invalid_argument("--channels: " + c);
+        channels.push_back(n - 1);
+    }
+    std::filesystem::path output = a.require("output");
+    refuse_existing(output);
+    auto timeout = seconds_option(a, "timeout", "5");
+
+    Device device = open_device();
+    OffsetTable base = a.options.count("base") ? calibration::decode_image(read_binary(a.get("base", "")))
+                                               : device.stored_offsets();
+    std::atomic<bool> cancel{false};
+    auto results = calibration::run(
+        device, channels,
+        [&](const calibration::Progress &p) {
+            int i = calibration::table_index(p.point.channel, p.point.vdiv, p.point.timebase);
+            int old0 = base[i] - calibration::STORE_BIAS, old255 = base[i + 1] - calibration::STORE_BIAS;
+            std::printf("[%2d/%d] CH%d %5s/div %5s/div: code 0 -> %5d (was %5d, %+d), code 255 -> %5d (was %5d, %+d)\n",
+                        p.done, p.total, p.point.channel + 1, std::string(VDIV_NAMES[p.point.vdiv]).c_str(),
+                        std::string(TIMEBASE_NAMES[p.point.timebase]).c_str(), p.result.code0, old0,
+                        p.result.code0 - old0, p.result.code255, old255, p.result.code255 - old255);
+            std::fflush(stdout);
+        },
+        cancel, timeout);
+    write_new_binary(output, calibration::encode_image(calibration::store(base, results)));
+    std::printf("%s: offset table with %zu new values; the EEPROM is unchanged\n", output.c_str(),
+                results.size() * 2);
+    return 0;
+}
+
+int cmd_backup_calibration(const Args &a)
+{
+    std::filesystem::path output = a.require("output");
+    refuse_existing(output);
+    Device device = open_device();
+    write_new_binary(output, device.read_offset_image());
+    std::printf("%s: offset table image saved\n", output.c_str());
+    return 0;
+}
+
+int cmd_write_calibration(const Args &a)
+{
+    std::filesystem::path image_path = a.require("image");
+    std::filesystem::path backup = a.get("backup", image_path.string() + ".before-write.bin");
+    auto image = read_binary(image_path);
+    Device device = open_device();
+    auto current = device.read_offset_image();
+    int differ = 0;
+    for (size_t i = 0; i + 1 < current.size() && i + 1 < image.size(); i += 2)
+        differ += current[i] != image[i] || current[i + 1] != image[i + 1];
+    std::printf("device vs image: %d of %zu values differ\n", differ, current.size() / 2);
+    if (differ == 0 && image.size() == current.size()) {
+        std::printf("nothing to do\n");
+        return 0;
+    }
+    device.write_offset_image(image, backup);
+    std::printf("previous table saved to %s; written and verified\n", backup.c_str());
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -419,6 +517,12 @@ int main(int argc, char **argv)
             return cmd_capture(a);
         if (a.command == "roll")
             return cmd_roll(a);
+        if (a.command == "calibrate")
+            return cmd_calibrate(a);
+        if (a.command == "backup-calibration")
+            return cmd_backup_calibration(a);
+        if (a.command == "write-calibration")
+            return cmd_write_calibration(a);
         throw std::invalid_argument("unknown command " + a.command);
     } catch (const std::invalid_argument &e) {
         std::fprintf(stderr, "h6xx4-cli: %s\n\n%s", e.what(), USAGE);
