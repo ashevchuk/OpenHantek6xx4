@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "processing/analysis.h"
 #include "processing/scopesettings.h"
 #include "processing/traces.h"
 
@@ -24,6 +25,8 @@ struct Acquired {
     h6xx4::Frame frame;
     processing::ScreenWindow window;
     std::array<processing::Trace, h6xx4::CHANNELS> traces;
+    std::array<processing::Measurements, h6xx4::CHANNELS> measurements;
+    std::array<processing::Trace, h6xx4::CHANNELS> spectrumTraces; // empty unless shown
 };
 
 class Acquisition : public QThread {
@@ -68,6 +71,7 @@ private:
     std::atomic<bool> running_{true};
 
     processing::ScopeSettings settings_;
+    processing::Analyzer analyzer_;
     h6xx4::Settings deviceSettings_;
     h6xx4::RollState rollState_;
     std::array<std::deque<uint8_t>, h6xx4::CHANNELS> rollBuffer_;

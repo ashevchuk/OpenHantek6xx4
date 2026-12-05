@@ -20,7 +20,8 @@ class ScopeWidget : public QWidget {
 public:
     ScopeWidget(SettingsModel *model, QWidget *parent = nullptr);
 
-    void showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces);
+    void showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces,
+                    const std::array<processing::Trace, h6xx4::CHANNELS> &spectra);
 
 private:
     void updateFromModel();

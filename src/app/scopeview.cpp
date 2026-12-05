@@ -21,6 +21,7 @@ const QColor BACKGROUND(0x00, 0x00, 0x00);
 const QColor AXES(0x7f, 0x7f, 0x7f);
 const QColor BORDER(0xff, 0xff, 0xff);
 const QColor GRID(0xc0, 0xc0, 0xc0);
+constexpr int SPECTRUM_DARKER = 150; // spectra in a darker shade of the channel colour
 
 const char *VERTEX_SHADER = R"(
     #version 120
@@ -46,10 +47,11 @@ ScopeView::ScopeView(QWidget *parent) : QOpenGLWidget(parent) {}
 ScopeView::~ScopeView()
 {
     makeCurrent();
-    for (auto &c : channels_) {
-        c.vao.destroy();
-        c.buffer.destroy();
-    }
+    for (auto *set : {&channels_, &spectra_})
+        for (auto &c : *set) {
+            c.vao.destroy();
+            c.buffer.destroy();
+        }
     for (auto &v : gridVao_)
         v.destroy();
     grid_.destroy();
@@ -117,11 +119,12 @@ void ScopeView::initializeGL()
     gl->glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     gl->glClearColor(BACKGROUND.redF(), BACKGROUND.greenF(), BACKGROUND.blueF(), 1.0f);
 
-    for (auto &c : channels_) {
-        c.buffer.create();
-        c.buffer.setUsagePattern(QOpenGLBuffer::DynamicDraw);
-        c.vao.create();
-    }
+    for (auto *set : {&channels_, &spectra_})
+        for (auto &c : *set) {
+            c.buffer.create();
+            c.buffer.setUsagePattern(QOpenGLBuffer::DynamicDraw);
+            c.vao.create();
+        }
     program_ = std::move(program);
     generateGrid();
     initialized_ = true;
@@ -142,29 +145,34 @@ void ScopeView::resizeGL(int width, int height)
     program_->release();
 }
 
-void ScopeView::showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces)
+void ScopeView::upload(ChannelBuffer &c, const processing::Trace &t)
+{
+    int bytes = int(t.size() * sizeof(float));
+    c.vao.bind();
+    c.buffer.bind();
+    if (bytes > c.allocated) {
+        c.buffer.allocate(bytes);
+        c.allocated = bytes;
+    }
+    if (bytes)
+        c.buffer.write(0, t.data(), bytes);
+    program_->enableAttributeArray(vertexLocation_);
+    program_->setAttributeBuffer(vertexLocation_, GL_FLOAT, 0, 2, 0);
+    c.vao.release();
+    c.buffer.release();
+    c.points = int(t.size() / 2);
+}
+
+void ScopeView::showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces,
+                           const std::array<processing::Trace, h6xx4::CHANNELS> &spectra)
 {
     if (!initialized_)
         return;
     makeCurrent();
     program_->bind();
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
-        ChannelBuffer &c = channels_[ch];
-        const auto &t = traces[ch];
-        int bytes = int(t.size() * sizeof(float));
-        c.vao.bind();
-        c.buffer.bind();
-        if (bytes > c.allocated) {
-            c.buffer.allocate(bytes);
-            c.allocated = bytes;
-        }
-        if (bytes)
-            c.buffer.write(0, t.data(), bytes);
-        program_->enableAttributeArray(vertexLocation_);
-        program_->setAttributeBuffer(vertexLocation_, GL_FLOAT, 0, 2, 0);
-        c.vao.release();
-        c.buffer.release();
-        c.points = int(t.size() / 2);
+        upload(channels_[ch], traces[ch]);
+        upload(spectra_[ch], spectra[ch]);
     }
     program_->release();
     doneCurrent();
@@ -180,12 +188,16 @@ void ScopeView::paintGL()
     gl->glLineWidth(1);
     program_->bind();
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
-        ChannelBuffer &c = channels_[ch];
-        if (!c.points || !visible_[ch])
+        if (!visible_[ch])
             continue;
-        program_->setUniformValue(colorLocation_, colors_[ch]);
-        QOpenGLVertexArrayObject::Binder bind(&c.vao);
-        gl->glDrawArrays(GL_LINE_STRIP, 0, c.points);
+        for (auto [c, color] : {std::pair{&spectra_[ch], colors_[ch].darker(SPECTRUM_DARKER)},
+                                std::pair{&channels_[ch], colors_[ch]}}) {
+            if (!c->points)
+                continue;
+            program_->setUniformValue(colorLocation_, color);
+            QOpenGLVertexArrayObject::Binder bind(&c->vao);
+            gl->glDrawArrays(GL_LINE_STRIP, 0, c->points);
+        }
     }
     drawGrid();
     program_->release();

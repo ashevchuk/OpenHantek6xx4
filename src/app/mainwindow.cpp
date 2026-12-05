@@ -18,6 +18,7 @@
 namespace {
 
 constexpr qint64 RATE_INTERVAL_MS = 1000;
+constexpr qint64 MEASUREMENT_INTERVAL_MS = 200; // slow enough to read the numbers
 
 } // namespace
 
@@ -27,7 +28,8 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *
     setWindowTitle("OpenHantek6xx4");
     scope_ = new ScopeWidget(model_, this);
     setCentralWidget(scope_);
-    addControlDocks(this, model_);
+    measurements_ = addDocks(this, model_);
+    measurementTimer_.start();
 
     auto *toolbar = addToolBar(tr("Acquisition"));
     toolbar->setObjectName("acquisitionToolbar");
@@ -93,7 +95,11 @@ void MainWindow::showAcquired()
     auto latest = acquisition_->takeLatest();
     if (!latest)
         return;
-    scope_->showTraces(latest->traces);
+    scope_->showTraces(latest->traces, latest->spectrumTraces);
+    if (measurementTimer_.elapsed() >= MEASUREMENT_INTERVAL_MS) {
+        measurementTimer_.restart();
+        measurements_->showMeasurements(latest->measurements);
+    }
 
     framesInSecond_++;
     if (rateTimer_.elapsed() >= RATE_INTERVAL_MS) {

@@ -76,7 +76,9 @@ Then replug the device.
 
 Parts of the user interface come from OpenHantek6022
 (https://github.com/OpenHantek/OpenHantek6022): the OpenGL scope drawing
-(`src/app/scopeview.*`, derived from its `glscope`) and the `LevelSlider`
+(`src/app/scopeview.*`, derived from its `glscope`), the window functions,
+spectrum and frequency estimate (`src/processing/analysis.*`, from its
+`spectrumgenerator`) and the `LevelSlider`
 and `ColorBox` widgets (`src/app/widgets/`, with their original copyright
 headers).
 

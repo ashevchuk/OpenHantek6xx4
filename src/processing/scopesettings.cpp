@@ -89,6 +89,16 @@ double ScopeSettings::trigger_divs() const
     return (to_device().trigger_level - h6xx4::SCREEN_CENTER_CODE) / double(h6xx4::CODES_PER_DIV);
 }
 
+AnalysisInput ScopeSettings::analysis_input(double capture_rate) const
+{
+    AnalysisInput in;
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
+        in.probe[ch] = channels[ch].probe;
+    in.window = window_function;
+    in.screen = this->window(capture_rate);
+    return in;
+}
+
 void ScopeSettings::set_trigger_divs(double divs)
 {
     trigger_volts = (divs - zero_divs(trigger_source)) * volts_per_div(trigger_source);

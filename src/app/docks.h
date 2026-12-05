@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include "processing/analysis.h"
+
 #include <h6xx4/protocol.h>
 
 #include <QDockWidget>
@@ -18,10 +20,13 @@ class QDoubleSpinBox;
 class QLabel;
 class QMainWindow;
 class QSpinBox;
+class QTableWidget;
+class MeasurementsDock;
 class SettingsModel;
 
-// Adds all control docks to the window; new docks are registered here.
-void addControlDocks(QMainWindow *window, SettingsModel *model);
+// Adds all docks to the window; new docks are registered here. Returns the
+// measurements dock, which is fed with every result.
+MeasurementsDock *addDocks(QMainWindow *window, SettingsModel *model);
 
 class ChannelDock : public QDockWidget {
     Q_OBJECT
@@ -78,4 +83,33 @@ private:
     QComboBox *slope_;
     QDoubleSpinBox *level_;
     QSpinBox *position_;
+};
+
+class SpectrumDock : public QDockWidget {
+    Q_OBJECT
+
+public:
+    SpectrumDock(SettingsModel *model, QWidget *parent = nullptr);
+
+private:
+    void updateFromModel();
+
+    SettingsModel *model_;
+    std::array<QCheckBox *, h6xx4::CHANNELS> shown_;
+    QComboBox *window_;
+    QComboBox *dbPerDiv_;
+    QComboBox *hzPerDiv_;
+};
+
+class MeasurementsDock : public QDockWidget {
+    Q_OBJECT
+
+public:
+    MeasurementsDock(SettingsModel *model, QWidget *parent = nullptr);
+
+    void showMeasurements(const std::array<processing::Measurements, h6xx4::CHANNELS> &m);
+
+private:
+    SettingsModel *model_;
+    QTableWidget *table_;
 };

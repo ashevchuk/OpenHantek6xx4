@@ -14,14 +14,18 @@
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QGridLayout>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QMainWindow>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QHeaderView>
 #include <QStandardItemModel>
+#include <QTableWidget>
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 using processing::ScopeSettings;
 
@@ -53,11 +57,23 @@ void setItemEnabled(QComboBox *box, int index, bool enabled)
 
 } // namespace
 
-void addControlDocks(QMainWindow *window, SettingsModel *model)
+MeasurementsDock *addDocks(QMainWindow *window, SettingsModel *model)
 {
     window->addDockWidget(Qt::RightDockWidgetArea, new ChannelDock(model, window));
     window->addDockWidget(Qt::RightDockWidgetArea, new HorizontalDock(model, window));
-    window->addDockWidget(Qt::RightDockWidgetArea, new TriggerDock(model, window));
+    auto *trigger = new TriggerDock(model, window);
+    auto *spectrum = new SpectrumDock(model, window);
+    window->addDockWidget(Qt::RightDockWidgetArea, trigger);
+    window->addDockWidget(Qt::RightDockWidgetArea, spectrum);
+    // The spectrum settings share a tab with the trigger to keep the
+    // column short enough for small screens.
+    window->tabifyDockWidget(trigger, spectrum);
+    trigger->raise();
+    // The right column keeps its full height; measurements go below the screen.
+    window->setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
+    auto *measurements = new MeasurementsDock(model, window);
+    window->addDockWidget(Qt::BottomDockWidgetArea, measurements);
+    return measurements;
 }
 
 ChannelDock::ChannelDock(SettingsModel *model, QWidget *parent)
@@ -290,4 +306,135 @@ void TriggerDock::updateFromModel()
     level_->setDecimals(std::max(3, int(std::ceil(-std::log10(perCode))) + 1));
     level_->setValue(s.trigger_volts);
     position_->setValue(s.trigger_position);
+}
+
+SpectrumDock::SpectrumDock(SettingsModel *model, QWidget *parent)
+    : QDockWidget(tr("Spectrum"), parent), model_(model)
+{
+    setObjectName("spectrumDock");
+    auto *layout = new QFormLayout;
+    auto *channels = new QHBoxLayout;
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        shown_[ch] = new QCheckBox(tr("CH%1").arg(ch + 1));
+        channels->addWidget(shown_[ch]);
+        connect(shown_[ch], &QCheckBox::toggled, this,
+                [this, ch](bool on) { model_->edit([&](ScopeSettings &s) { s.spectrum[ch] = on; }); });
+    }
+    layout->addRow(tr("Show"), channels);
+    window_ = new QComboBox;
+    for (int i = 0; i < processing::WINDOW_FUNCTION_COUNT; i++)
+        window_->addItem(QString::fromUtf8(processing::windowFunctionName(processing::WindowFunction(i))));
+    window_->setToolTip(tr("Window function of the DFT"));
+    layout->addRow(tr("Window"), window_);
+    dbPerDiv_ = new QComboBox;
+    for (int db : {1, 2, 5, 10, 20, 50})
+        dbPerDiv_->addItem(tr("%1 dB/div").arg(db), db);
+    dbPerDiv_->setToolTip(tr("0 dBV (1 V rms) is at the top of the screen"));
+    layout->addRow(tr("Scale"), dbPerDiv_);
+    hzPerDiv_ = new QComboBox;
+    hzPerDiv_->setToolTip(tr("Frequency per division, from 0 Hz at the left edge"));
+    layout->addRow(tr("Frequency"), hzPerDiv_);
+    dockBody(this, layout);
+
+    connect(window_, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (i >= 0)
+            model_->edit([&](ScopeSettings &s) { s.window_function = processing::WindowFunction(i); });
+    });
+    connect(dbPerDiv_, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (i >= 0)
+            model_->edit([&](ScopeSettings &s) { s.spectrum_db_per_div = dbPerDiv_->itemData(i).toDouble(); });
+    });
+    connect(hzPerDiv_, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (i >= 0)
+            model_->edit([&](ScopeSettings &s) { s.spectrum_hz_per_div = hzPerDiv_->itemData(i).toDouble(); });
+    });
+    connect(model_, &SettingsModel::changed, this, &SpectrumDock::updateFromModel);
+    updateFromModel();
+}
+
+void SpectrumDock::updateFromModel()
+{
+    const auto &s = model_->scope();
+    QSignalBlocker b1(window_), b2(dbPerDiv_), b3(hzPerDiv_);
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        QSignalBlocker b(shown_[ch]);
+        shown_[ch]->setChecked(s.spectrum[ch]);
+        shown_[ch]->setEnabled(s.channels[ch].enabled);
+    }
+    window_->setCurrentIndex(int(s.window_function));
+    dbPerDiv_->setCurrentIndex(dbPerDiv_->findData(s.spectrum_db_per_div));
+    // 1-2-5 steps up to the full range, which is the first entry.
+    auto d = s.to_device();
+    double full = d.mask ? h6xx4::capture_rate(d) / 2 / processing::DIVS_TIME : 0;
+    hzPerDiv_->clear();
+    hzPerDiv_->addItem(full > 0 ? tr("Full (%1/div)").arg(siFormat(full, "Hz")) : tr("Full"), 0.0);
+    for (double decade = 1e-3; decade < full; decade *= 10)
+        for (double m : {1.0, 2.0, 5.0})
+            if (decade * m < full)
+                hzPerDiv_->addItem(siFormat(decade * m, "Hz") + tr("/div"), decade * m);
+    int index = hzPerDiv_->findData(s.spectrum_hz_per_div);
+    hzPerDiv_->setCurrentIndex(index < 0 ? 0 : index);
+}
+
+namespace {
+
+enum Column { Channel, Vpp, Min, Max, Dc, Ac, Rms, Dbv, Frequency, Period, Duty, PlusWidth, MinusWidth, Thd, Columns };
+
+QString orDash(double v, const std::function<QString(double)> &format)
+{
+    return std::isnan(v) || std::isinf(v) ? QStringLiteral("–") : format(v);
+}
+
+} // namespace
+
+MeasurementsDock::MeasurementsDock(SettingsModel *model, QWidget *parent)
+    : QDockWidget(tr("Measurements"), parent), model_(model)
+{
+    setObjectName("measurementsDock");
+    table_ = new QTableWidget(h6xx4::CHANNELS, Columns, this);
+    table_->setHorizontalHeaderLabels({tr("Channel"), tr("Vpp"), tr("Min"), tr("Max"), tr("DC"), tr("AC rms"),
+                                       tr("RMS"), tr("dBV"), tr("Frequency"), tr("Period"), tr("Duty"),
+                                       tr("+Width"), tr("−Width"), tr("THD")});
+    table_->verticalHeader()->hide();
+    table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table_->setSelectionMode(QAbstractItemView::NoSelection);
+    table_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    for (int r = 0; r < h6xx4::CHANNELS; r++)
+        for (int c = 0; c < Columns; c++) {
+            auto *item = new QTableWidgetItem;
+            item->setTextAlignment(c == Channel ? Qt::AlignLeft | Qt::AlignVCenter : Qt::AlignRight | Qt::AlignVCenter);
+            table_->setItem(r, c, item);
+        }
+    setWidget(table_);
+}
+
+void MeasurementsDock::showMeasurements(const std::array<processing::Measurements, h6xx4::CHANNELS> &all)
+{
+    auto volts = [](double v) { return siFormat(v, "V", 4); };
+    auto seconds = [](double v) { return siFormat(v, "s", 4); };
+    auto percent = [](double v) { return QStringLiteral("%1 %").arg(v * 100, 0, 'f', 1); };
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        const auto &m = all[ch];
+        table_->setRowHidden(ch, !m.valid);
+        if (!m.valid)
+            continue;
+        QString text[Columns];
+        text[Channel] = tr("CH%1").arg(ch + 1) + (m.clipped ? tr(" (clipped)") : QString());
+        text[Vpp] = volts(m.vpp);
+        text[Min] = volts(m.vmin);
+        text[Max] = volts(m.vmax);
+        text[Dc] = volts(m.dc);
+        text[Ac] = volts(m.ac);
+        text[Rms] = volts(m.rms);
+        text[Dbv] = orDash(m.dbv, [](double v) { return QStringLiteral("%1").arg(v, 0, 'f', 1); });
+        text[Frequency] = orDash(m.frequency, [](double v) { return siFormat(v, "Hz", 5); });
+        text[Period] = orDash(m.period, seconds);
+        text[Duty] = orDash(m.duty, percent);
+        text[PlusWidth] = orDash(m.pulse_positive, seconds);
+        text[MinusWidth] = orDash(m.pulse_negative, seconds);
+        text[Thd] = orDash(m.thd, percent);
+        for (int c = 0; c < Columns; c++)
+            table_->item(ch, c)->setText(text[c]);
+        table_->item(ch, Channel)->setForeground(model_->color(ch));
+    }
 }

@@ -71,9 +71,10 @@ ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent
     updateFromModel();
 }
 
-void ScopeWidget::showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces)
+void ScopeWidget::showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces,
+                             const std::array<processing::Trace, h6xx4::CHANNELS> &spectra)
 {
-    view_->showTraces(traces);
+    view_->showTraces(traces, spectra);
 }
 
 void ScopeWidget::updateColors()

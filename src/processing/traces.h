@@ -8,6 +8,7 @@
 #include <h6xx4/device.h>
 
 #include <array>
+#include <utility>
 #include <vector>
 
 namespace processing {
@@ -31,6 +32,10 @@ struct ScreenWindow {
 using Trace = std::vector<float>;
 
 std::array<Trace, h6xx4::CHANNELS> traces(const h6xx4::Frame &frame, const ScreenWindow &window);
+
+// First and last sample index of a channel that traces() draws: the samples
+// on screen plus one beyond each edge. first > last when none is on screen.
+std::pair<long, long> screenRange(const h6xx4::Frame &frame, int channel, const ScreenWindow &window);
 
 // Index of the trigger sample in a frame of depth samples.
 long trigger_index(uint32_t depth, uint8_t trigger_position);

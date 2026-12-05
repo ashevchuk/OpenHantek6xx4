@@ -48,6 +48,7 @@ processing::ScopeSettings loadScopeSettings(QSettings &store)
             c.probe = 1;
         c.zero_code = std::clamp(store.value("zeroCode", c.zero_code).toInt(), 0, 255);
         c.bandwidth_limit = store.value("bandwidthLimit", c.bandwidth_limit).toBool();
+        s.spectrum[ch] = store.value("spectrum", false).toBool();
         store.endGroup();
     }
     store.beginGroup("horizontal");
@@ -66,6 +67,16 @@ processing::ScopeSettings loadScopeSettings(QSettings &store)
         if (sweep == SWEEP_NAMES[i])
             s.sweep = static_cast<processing::Sweep>(i);
     store.endGroup();
+    store.beginGroup("spectrum");
+    double dbPerDiv = store.value("dbPerDiv", s.spectrum_db_per_div).toDouble();
+    if (dbPerDiv > 0)
+        s.spectrum_db_per_div = dbPerDiv;
+    s.spectrum_hz_per_div = std::max(0.0, store.value("hzPerDiv", 0.0).toDouble());
+    QString window = store.value("window").toString();
+    for (int i = 0; i < processing::WINDOW_FUNCTION_COUNT; i++)
+        if (window == processing::windowFunctionName(processing::WindowFunction(i)))
+            s.window_function = processing::WindowFunction(i);
+    store.endGroup();
     return s;
 }
 
@@ -81,6 +92,7 @@ void saveScopeSettings(QSettings &store, const processing::ScopeSettings &s)
         store.setValue("probe", c.probe);
         store.setValue("zeroCode", c.zero_code);
         store.setValue("bandwidthLimit", c.bandwidth_limit);
+        store.setValue("spectrum", s.spectrum[ch]);
         store.endGroup();
     }
     store.beginGroup("horizontal");
@@ -95,5 +107,10 @@ void saveScopeSettings(QSettings &store, const processing::ScopeSettings &s)
     store.setValue("level", s.trigger_volts);
     store.setValue("position", s.trigger_position);
     store.setValue("sweep", SWEEP_NAMES[static_cast<int>(s.sweep)]);
+    store.endGroup();
+    store.beginGroup("spectrum");
+    store.setValue("dbPerDiv", s.spectrum_db_per_div);
+    store.setValue("hzPerDiv", s.spectrum_hz_per_div);
+    store.setValue("window", processing::windowFunctionName(s.window_function));
     store.endGroup();
 }

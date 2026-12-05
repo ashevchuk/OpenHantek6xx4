@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "analysis.h"
 #include "traces.h"
 
 #include <h6xx4/protocol.h>
@@ -36,6 +37,11 @@ struct ScopeSettings {
     int trigger_position = 50; // percent of the record before the trigger
     Sweep sweep = Sweep::Auto;
 
+    std::array<bool, h6xx4::CHANNELS> spectrum{}; // show the channel's spectrum
+    double spectrum_db_per_div = 20;
+    double spectrum_hz_per_div = 0; // 0: the full range up to half the sample rate
+    WindowFunction window_function = WindowFunction::Hamming;
+
     uint8_t mask() const;
     // Timebases from 500 ms/div stream in roll mode, unless an explicit
     // sample rate is set.
@@ -61,6 +67,8 @@ struct ScopeSettings {
     double trigger_divs() const;
     // Sets the trigger level from a screen position of the trigger source.
     void set_trigger_divs(double divs);
+    // Analysis input for frames captured with these settings.
+    AnalysisInput analysis_input(double capture_rate) const;
 };
 
 } // namespace processing

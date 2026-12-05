@@ -29,7 +29,9 @@ public:
     // is created.
     static void setDefaultSurfaceFormat();
 
-    void showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces);
+    // Voltage traces and spectrum traces (empty when a spectrum is not shown).
+    void showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces,
+                    const std::array<processing::Trace, h6xx4::CHANNELS> &spectra);
     void setChannelColor(int channel, const QColor &color);
     // Hides a channel's trace until it is enabled again, without waiting for
     // the next frame.
@@ -51,6 +53,7 @@ private:
         int allocated = 0;
         int points = 0;
     };
+    void upload(ChannelBuffer &c, const processing::Trace &t);
 
     bool initialized_ = false;
     QString errorMessage_;
@@ -66,6 +69,7 @@ private:
     int gridCounts_[GRID_ITEMS] = {};
 
     std::array<ChannelBuffer, h6xx4::CHANNELS> channels_;
+    std::array<ChannelBuffer, h6xx4::CHANNELS> spectra_;
     std::array<QColor, h6xx4::CHANNELS> colors_;
     std::array<bool, h6xx4::CHANNELS> visible_{true, true, true, true};
 };

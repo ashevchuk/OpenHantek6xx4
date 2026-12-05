@@ -43,3 +43,7 @@ add_test(NAME processing_traces COMMAND test_traces)
 add_executable(test_scopesettings processing/test_scopesettings.cpp)
 target_link_libraries(test_scopesettings PRIVATE processing)
 add_test(NAME processing_scopesettings COMMAND test_scopesettings)
+
+add_executable(test_analysis processing/test_analysis.cpp)
+target_link_libraries(test_analysis PRIVATE processing)
+add_test(NAME processing_analysis COMMAND test_analysis)
