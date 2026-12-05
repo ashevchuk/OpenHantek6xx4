@@ -188,6 +188,8 @@ ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent
     for (auto *v : {view_, zoomView_})
         connect(v, &ScopeView::cursorMoved, model_, &SettingsModel::setCursor);
     connect(model_, &SettingsModel::zoomChanged, this, &ScopeWidget::updateZoom);
+    connect(model_, &SettingsModel::labelsChanged, labels_, &QLabel::setVisible);
+    labels_->setVisible(model_->labels());
     connect(overview_, &OverviewBar::offsetRequested, this, [this](double offset) {
         model_->edit([&](processing::ScopeSettings &s) { s.view_offset = offset; });
     });

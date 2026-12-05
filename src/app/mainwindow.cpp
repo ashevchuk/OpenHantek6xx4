@@ -106,6 +106,13 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *
     zoomAction->setToolTip(tr("Show the range between the markers 1 and 2 magnified (Z)"));
     connect(zoomAction, &QAction::toggled, model_, &SettingsModel::setZoom);
     connect(model_, &SettingsModel::zoomChanged, zoomAction, &QAction::setChecked);
+    auto *labelsAction = toolbar->addAction(tr("Labels"));
+    labelsAction->setCheckable(true);
+    labelsAction->setChecked(model_->labels());
+    labelsAction->setShortcut(Qt::Key_L);
+    labelsAction->setToolTip(tr("Show the settings of the frame on screen under it (L)"));
+    connect(labelsAction, &QAction::toggled, model_, &SettingsModel::setLabels);
+    connect(model_, &SettingsModel::labelsChanged, labelsAction, &QAction::setChecked);
 
     auto *quitAction = new QAction(tr("Quit"), this);
     quitAction->setShortcut(QKeySequence::Quit);

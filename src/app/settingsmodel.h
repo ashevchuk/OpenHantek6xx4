@@ -44,6 +44,9 @@ public:
     // Whether the magnified view of the range between the markers is shown.
     bool zoom() const { return zoom_; }
     void setZoom(bool zoom);
+    // Whether the settings of the frame are written under the screen.
+    bool labels() const { return labels_; }
+    void setLabels(bool labels);
     // Keys of the measurement columns shown; empty for the default set.
     QStringList shownMeasurements() const { return shownMeasurements_; }
     void setShownMeasurements(const QStringList &keys) { shownMeasurements_ = keys; }
@@ -56,6 +59,7 @@ signals:
     void colorsChanged();
     void cursorsChanged();
     void zoomChanged(bool zoom);
+    void labelsChanged(bool labels);
 
 private:
     processing::ScopeSettings scope_;
@@ -63,5 +67,6 @@ private:
     processing::Cursors cursors_ = processing::defaultCursors();
     int selectedCursor_ = processing::MARKERS;
     bool zoom_ = false;
+    bool labels_ = true;
     QStringList shownMeasurements_;
 };

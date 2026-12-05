@@ -67,6 +67,14 @@ void SettingsModel::setZoom(bool zoom)
     emit zoomChanged(zoom_);
 }
 
+void SettingsModel::setLabels(bool labels)
+{
+    if (labels == labels_)
+        return;
+    labels_ = labels;
+    emit labelsChanged(labels_);
+}
+
 void SettingsModel::load(QSettings &store)
 {
     scope_ = loadScopeSettings(store);
@@ -74,6 +82,7 @@ void SettingsModel::load(QSettings &store)
     selectedCursor_ = std::clamp(store.value("view/selectedCursor", selectedCursor_).toInt(), 0,
                                  processing::CURSOR_COUNT - 1);
     zoom_ = store.value("view/zoom", zoom_).toBool();
+    labels_ = store.value("view/labels", labels_).toBool();
     shownMeasurements_ = store.value("view/measurements").toStringList();
     for (int ch = 0; ch <= processing::MATH_TRACE; ch++) {
         QColor c(store.value(colorKey(ch)).toString());
@@ -91,6 +100,7 @@ void SettingsModel::save(QSettings &store) const
     saveCursors(store, cursors_);
     store.setValue("view/selectedCursor", selectedCursor_);
     store.setValue("view/zoom", zoom_);
+    store.setValue("view/labels", labels_);
     if (!shownMeasurements_.isEmpty())
         store.setValue("view/measurements", shownMeasurements_);
     for (int ch = 0; ch <= processing::MATH_TRACE; ch++)
