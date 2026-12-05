@@ -25,12 +25,19 @@
 
 struct Acquired {
     h6xx4::Frame frame;
+    processing::ScopeSettings settings; // the settings the frame was captured with
+    h6xx4::DeviceInfo device;
+    bool offsetsCalibrated = false;
     processing::ScreenWindow window;
     std::array<processing::Trace, h6xx4::CHANNELS> traces;
     std::array<processing::Measurements, h6xx4::CHANNELS> measurements;
     std::array<processing::Trace, h6xx4::CHANNELS> spectrumTraces; // empty unless shown
     processing::CursorScales cursorScales;
 };
+
+// Everything shown of a frame captured with these settings.
+std::shared_ptr<Acquired> analyse(h6xx4::Frame frame, const processing::ScopeSettings &settings,
+                                  processing::Analyzer &analyzer);
 
 class Acquisition : public QThread {
     Q_OBJECT

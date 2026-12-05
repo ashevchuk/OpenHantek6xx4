@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "settingsstore.h"
+
+#include <h6xx4/names.h>
+
+#include <algorithm>
+
+#include <QSettings>
+#include <QString>
+
+namespace {
+
+constexpr int FORMAT_VERSION = 1;
+
+const char *SWEEP_NAMES[] = {"auto", "normal", "single"};
+
+// A QVariantMap with the QSettings interface; keys are "group/key" in both.
+struct ReadMap {
+    const QVariantMap &map;
+    QVariant value(const QString &key, const QVariant &fallback = {}) const { return map.value(key, fallback); }
+};
+
+struct WriteMap {
+    QVariantMap &map;
+    void setValue(const QString &key, const QVariant &value) { map.insert(key, value); }
+};
+
+// Keys of one group of a store.
+template <class Store>
+struct Group {
+    Store &store;
+    QString prefix;
+    QVariant value(const char *key, const QVariant &fallback = {}) const
+    {
+        return store.value(prefix + key, fallback);
+    }
+    void setValue(const char *key, const QVariant &value) { store.setValue(prefix + key, value); }
+};
+
+template <class Store>
+Group<Store> group(Store &store, const QString &name)
+{
+    return {store, name + '/'};
+}
+
+template <size_t N>
+int indexOrDefault(const std::array<std::string_view, N> &names, const QVariant &value, int fallback)
+{
+    if (!value.isValid())
+        return fallback;
+    int i = h6xx4::name_index(names, value.toString().toStdString());
+    return i < 0 ? fallback : i;
+}
+
+QString channelGroup(int ch)
+{
+    return QStringLiteral("channel%1").arg(ch + 1);
+}
+
+// Groups: "markers", "cursor1".."cursor4", "spectrumCursor1".."spectrumCursor4".
+QString cursorGroup(int index)
+{
+    if (index == processing::MARKERS)
+        return QStringLiteral("markers");
+    int ch = processing::cursorChannel(index) + 1;
+    return processing::isSpectrumCursor(index) ? QStringLiteral("spectrumCursor%1").arg(ch)
+                                               : QStringLiteral("cursor%1").arg(ch);
+}
+
+template <class Store>
+processing::ScopeSettings loadScope(Store &store)
+{
+    processing::ScopeSettings s;
+    if (store.value("version").toInt() != FORMAT_VERSION)
+        return s;
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        auto &c = s.channels[ch];
+        auto g = group(store, channelGroup(ch));
+        c.enabled = g.value("enabled", c.enabled).toBool();
+        c.vdiv = indexOrDefault(h6xx4::VDIV_NAMES, g.value("vdiv"), c.vdiv);
+        c.coupling = static_cast<h6xx4::Coupling>(indexOrDefault(h6xx4::COUPLING_NAMES, g.value("coupling"), c.coupling));
+        c.probe = g.value("probe", c.probe).toDouble();
+        if (!(c.probe > 0))
+            c.probe = 1;
+        c.zero_code = std::clamp(g.value("zeroCode", c.zero_code).toInt(), 0, 255);
+        c.bandwidth_limit = g.value("bandwidthLimit", c.bandwidth_limit).toBool();
+        s.spectrum[ch] = g.value("spectrum", false).toBool();
+    }
+    auto h = group(store, "horizontal");
+    s.timebase = indexOrDefault(h6xx4::TIMEBASE_NAMES, h.value("timebase"), s.timebase);
+    s.sample_rate = h.value("sampleRate", s.sample_rate).toDouble();
+    s.record_length = h.value("recordLength", s.record_length).toUInt();
+    s.peak_detect = h.value("peakDetect", s.peak_detect).toBool();
+    auto t = group(store, "trigger");
+    s.trigger_source = std::clamp(t.value("source", s.trigger_source + 1).toInt() - 1, 0, h6xx4::CHANNELS - 1);
+    s.trigger_falling = t.value("slope", "rising").toString() == "falling";
+    s.trigger_volts = t.value("level", s.trigger_volts).toDouble();
+    s.trigger_position = std::clamp(t.value("position", s.trigger_position).toInt(), 0, 100);
+    QString sweep = t.value("sweep", "auto").toString();
+    for (int i = 0; i < 3; i++)
+        if (sweep == SWEEP_NAMES[i])
+            s.sweep = static_cast<processing::Sweep>(i);
+    auto sp = group(store, "spectrum");
+    double dbPerDiv = sp.value("dbPerDiv", s.spectrum_db_per_div).toDouble();
+    if (dbPerDiv > 0)
+        s.spectrum_db_per_div = dbPerDiv;
+    s.spectrum_hz_per_div = std::max(0.0, sp.value("hzPerDiv", 0.0).toDouble());
+    QString window = sp.value("window").toString();
+    for (int i = 0; i < processing::WINDOW_FUNCTION_COUNT; i++)
+        if (window == processing::windowFunctionName(processing::WindowFunction(i)))
+            s.window_function = processing::WindowFunction(i);
+    return s;
+}
+
+template <class Store>
+void saveScope(Store &store, const processing::ScopeSettings &s)
+{
+    store.setValue("version", FORMAT_VERSION);
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        const auto &c = s.channels[ch];
+        auto g = group(store, channelGroup(ch));
+        g.setValue("enabled", c.enabled);
+        g.setValue("vdiv", QString::fromUtf8(h6xx4::VDIV_NAMES[c.vdiv].data()));
+        g.setValue("coupling", QString::fromUtf8(h6xx4::COUPLING_NAMES[c.coupling].data()));
+        g.setValue("probe", c.probe);
+        g.setValue("zeroCode", c.zero_code);
+        g.setValue("bandwidthLimit", c.bandwidth_limit);
+        g.setValue("spectrum", s.spectrum[ch]);
+    }
+    auto h = group(store, "horizontal");
+    h.setValue("timebase", QString::fromUtf8(h6xx4::TIMEBASE_NAMES[s.timebase].data()));
+    h.setValue("sampleRate", s.sample_rate);
+    h.setValue("recordLength", s.record_length);
+    h.setValue("peakDetect", s.peak_detect);
+    auto t = group(store, "trigger");
+    t.setValue("source", s.trigger_source + 1);
+    t.setValue("slope", s.trigger_falling ? "falling" : "rising");
+    t.setValue("level", s.trigger_volts);
+    t.setValue("position", s.trigger_position);
+    t.setValue("sweep", SWEEP_NAMES[static_cast<int>(s.sweep)]);
+    auto sp = group(store, "spectrum");
+    sp.setValue("dbPerDiv", s.spectrum_db_per_div);
+    sp.setValue("hzPerDiv", s.spectrum_hz_per_div);
+    sp.setValue("window", processing::windowFunctionName(s.window_function));
+}
+
+} // namespace
+
+processing::ScopeSettings loadScopeSettings(QSettings &store)
+{
+    return loadScope(store);
+}
+
+void saveScopeSettings(QSettings &store, const processing::ScopeSettings &s)
+{
+    saveScope(store, s);
+}
+
+processing::ScopeSettings scopeSettingsFromMap(const QVariantMap &map)
+{
+    const ReadMap store{map};
+    return loadScope(store);
+}
+
+QVariantMap scopeSettingsToMap(const processing::ScopeSettings &s)
+{
+    QVariantMap map;
+    WriteMap store{map};
+    saveScope(store, s);
+    return map;
+}
+
+processing::Cursors loadCursors(QSettings &store)
+{
+    auto cursors = processing::defaultCursors();
+    if (store.value("version").toInt() != FORMAT_VERSION)
+        return cursors;
+    const double halfWidth = processing::DIVS_TIME / 2, halfHeight = processing::DIVS_VOLTAGE / 2;
+    for (int index = 0; index < processing::CURSOR_COUNT; index++) {
+        auto &c = cursors[index];
+        auto g = group(store, cursorGroup(index));
+        QString shape = g.value("shape").toString();
+        if (index != processing::MARKERS) // the markers always measure time
+            for (int i = 0; i < processing::CURSOR_SHAPE_COUNT; i++)
+                if (shape == processing::cursorShapeName(processing::CursorShape(i)))
+                    c.shape = processing::CursorShape(i);
+        for (int i = 0; i < 2; i++) {
+            QByteArray x = QByteArray("x") + char('1' + i), y = QByteArray("y") + char('1' + i);
+            c.x[i] = std::clamp(g.value(x.constData(), c.x[i]).toDouble(), -halfWidth, halfWidth);
+            c.y[i] = std::clamp(g.value(y.constData(), c.y[i]).toDouble(), -halfHeight, halfHeight);
+        }
+    }
+    return cursors;
+}
+
+void saveCursors(QSettings &store, const processing::Cursors &cursors)
+{
+    for (int index = 0; index < processing::CURSOR_COUNT; index++) {
+        const auto &c = cursors[index];
+        auto g = group(store, cursorGroup(index));
+        if (index != processing::MARKERS)
+            g.setValue("shape", processing::cursorShapeName(c.shape));
+        for (int i = 0; i < 2; i++) {
+            QByteArray x = QByteArray("x") + char('1' + i), y = QByteArray("y") + char('1' + i);
+            g.setValue(x.constData(), c.x[i]);
+            if (index != processing::MARKERS)
+                g.setValue(y.constData(), c.y[i]);
+        }
+    }
+}

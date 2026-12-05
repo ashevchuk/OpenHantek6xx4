@@ -22,6 +22,7 @@ enable_testing()
 
 add_subdirectory(lib/h6xx4)
 add_subdirectory(src/processing)
+add_subdirectory(src/storage)
 add_subdirectory(src/app)
 add_subdirectory(tools/h6xx4-cli)
 add_subdirectory(tests)

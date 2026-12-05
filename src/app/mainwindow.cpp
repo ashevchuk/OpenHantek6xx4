@@ -8,7 +8,14 @@
 #include "scopewidget.h"
 #include "settingsmodel.h"
 
+#include "framefile.h"
+
 #include <QAction>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QMessageBox>
+#include <QStandardPaths>
 #include <QLabel>
 #include <QStatusBar>
 #include <QToolBar>
@@ -20,6 +27,7 @@ namespace {
 constexpr qint64 RATE_INTERVAL_MS = 1000;
 constexpr qint64 MEASUREMENT_INTERVAL_MS = 200; // slow enough to read the numbers
 constexpr int AUTOSET_MESSAGE_MS = 5000;
+constexpr int FILE_MESSAGE_MS = 5000;
 
 } // namespace
 
@@ -33,6 +41,21 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *
     measurements_ = docks.measurements;
     cursors_ = docks.cursors;
     measurementTimer_.start();
+
+    auto *fileToolbar = addToolBar(tr("File"));
+    fileToolbar->setObjectName("fileToolbar");
+    auto *openAction = fileToolbar->addAction(tr("Open…"));
+    openAction->setShortcut(QKeySequence::Open);
+    openAction->setToolTip(tr("Show a saved frame; acquisition stops (Ctrl+O)"));
+    connect(openAction, &QAction::triggered, this, &MainWindow::openFrame);
+    auto *saveAction = fileToolbar->addAction(tr("Save…"));
+    saveAction->setShortcut(QKeySequence::Save);
+    saveAction->setToolTip(tr("Save the frame on screen with its settings (Ctrl+S)"));
+    connect(saveAction, &QAction::triggered, this, &MainWindow::saveFrame);
+    auto *csvAction = fileToolbar->addAction(tr("Export CSV…"));
+    csvAction->setShortcut(Qt::CTRL | Qt::Key_E);
+    csvAction->setToolTip(tr("Write the frame on screen as volts per channel against time (Ctrl+E)"));
+    connect(csvAction, &QAction::triggered, this, &MainWindow::exportFrameCsv);
 
     auto *toolbar = addToolBar(tr("Acquisition"));
     toolbar->setObjectName("acquisitionToolbar");
@@ -81,7 +104,11 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *
     });
 
     connect(acquisition_, &Acquisition::autosetFinished, this, &MainWindow::applyAutoset);
-    connect(model_, &SettingsModel::changed, this, [this] { acquisition_->setSettings(model_->scope()); });
+    connect(model_, &SettingsModel::changed, this, [this] {
+        acquisition_->setSettings(model_->scope());
+        reanalyseStoppedFrame();
+    });
+    fileDirectory_ = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     acquisition_->setSettings(model_->scope());
     rateTimer_.start();
     resize(1280, 800);
@@ -109,6 +136,10 @@ void MainWindow::applyAutoset(const processing::ScopeSettings &result, processin
 
 void MainWindow::setRunning(bool running)
 {
+    if (running && showingFile_) {
+        showingFile_ = false;
+        statusBar()->clearMessage();
+    }
     acquisition_->setRunning(running);
     updateRunAction();
 }
@@ -118,8 +149,7 @@ void MainWindow::single()
     model_->edit([](processing::ScopeSettings &s) { s.sweep = processing::Sweep::Single; });
     QSignalBlocker block(runAction_);
     runAction_->setChecked(true);
-    acquisition_->setRunning(true);
-    updateRunAction();
+    setRunning(true);
 }
 
 void MainWindow::updateRunAction()
@@ -130,14 +160,10 @@ void MainWindow::updateRunAction()
 void MainWindow::showAcquired()
 {
     auto latest = acquisition_->takeLatest();
-    if (!latest)
+    // A frame that was under way when a file was opened does not replace it.
+    if (!latest || showingFile_)
         return;
-    scope_->showTraces(latest->traces, latest->spectrumTraces, latest->cursorScales[processing::MARKERS]);
-    cursors_->showScales(latest->cursorScales);
-    if (measurementTimer_.elapsed() >= MEASUREMENT_INTERVAL_MS) {
-        measurementTimer_.restart();
-        measurements_->showMeasurements(latest->measurements);
-    }
+    showFrame(latest, false);
 
     framesInSecond_++;
     if (rateTimer_.elapsed() >= RATE_INTERVAL_MS) {
@@ -151,4 +177,126 @@ void MainWindow::showAcquired()
                             .arg(siFormat(latest->frame.sample_rate, "Sa"))
                             .arg(samples)
                             .arg(framesPerSecond_, 0, 'f', 1));
+}
+
+// A stopped frame follows the analysis settings (spectrum and its scales);
+// its samples and their volts stay those of the capture.
+void MainWindow::reanalyseStoppedFrame()
+{
+    if (!shown_ || runAction_->isChecked())
+        return;
+    const auto &now = model_->scope();
+    auto s = shown_->settings;
+    if (s.spectrum == now.spectrum && s.window_function == now.window_function
+        && s.spectrum_db_per_div == now.spectrum_db_per_div && s.spectrum_hz_per_div == now.spectrum_hz_per_div)
+        return;
+    s.spectrum = now.spectrum;
+    s.window_function = now.window_function;
+    s.spectrum_db_per_div = now.spectrum_db_per_div;
+    s.spectrum_hz_per_div = now.spectrum_hz_per_div;
+    auto a = analyse(shown_->frame, s, stoppedAnalyzer_);
+    a->device = shown_->device;
+    a->offsetsCalibrated = shown_->offsetsCalibrated;
+    showFrame(a, true);
+}
+
+void MainWindow::showFrame(const std::shared_ptr<const Acquired> &a, bool measurementsNow)
+{
+    shown_ = a;
+    scope_->showTraces(a->traces, a->spectrumTraces, a->cursorScales[processing::MARKERS]);
+    cursors_->showScales(a->cursorScales);
+    if (measurementsNow || measurementTimer_.elapsed() >= MEASUREMENT_INTERVAL_MS) {
+        measurementTimer_.restart();
+        measurements_->showMeasurements(a->measurements);
+    }
+}
+
+QString MainWindow::chooseSavePath(const QString &title, const QString &filter, const QString &suffix)
+{
+    QString name = QDateTime::currentDateTime().toString("'frame-'yyyyMMdd-HHmmss.") + suffix;
+    QString path = QFileDialog::getSaveFileName(this, title, QDir(fileDirectory_).filePath(name), filter);
+    if (path.isEmpty())
+        return path;
+    if (QFileInfo(path).suffix().isEmpty())
+        path += '.' + suffix;
+    fileDirectory_ = QFileInfo(path).absolutePath();
+    return path;
+}
+
+void MainWindow::saveFrame()
+{
+    if (!shown_) {
+        statusBar()->showMessage(tr("No frame to save yet"), FILE_MESSAGE_MS);
+        return;
+    }
+    // The frame stays the same while the dialog is open.
+    auto frame = shown_;
+    QString path = chooseSavePath(tr("Save frame"), tr("OpenHantek6xx4 frames (*.%1)").arg(storage::FRAME_FILE_SUFFIX),
+                                  storage::FRAME_FILE_SUFFIX);
+    if (path.isEmpty())
+        return;
+    storage::FrameFile file;
+    file.frame = frame->frame;
+    file.settings = frame->settings;
+    file.serial = QString::fromStdString(frame->device.serial);
+    file.fpgaVersion = frame->device.fpga_version;
+    file.pcbVersion = QString::fromStdString(frame->device.pcb_version);
+    file.offsetsCalibrated = frame->offsetsCalibrated;
+    file.time = QDateTime::currentDateTime();
+    try {
+        storage::saveFrameFile(path, file);
+        statusBar()->showMessage(tr("Saved %1").arg(path), FILE_MESSAGE_MS);
+    } catch (const std::exception &e) {
+        QMessageBox::warning(this, tr("Save frame"), QString::fromUtf8(e.what()));
+    }
+}
+
+void MainWindow::exportFrameCsv()
+{
+    if (!shown_) {
+        statusBar()->showMessage(tr("No frame to export yet"), FILE_MESSAGE_MS);
+        return;
+    }
+    auto frame = shown_;
+    QString path = chooseSavePath(tr("Export CSV"), tr("CSV files (*.csv)"), "csv");
+    if (path.isEmpty())
+        return;
+    try {
+        storage::exportCsv(path, frame->frame, frame->settings);
+        statusBar()->showMessage(tr("Exported %1").arg(path), FILE_MESSAGE_MS);
+    } catch (const std::exception &e) {
+        QMessageBox::warning(this, tr("Export CSV"), QString::fromUtf8(e.what()));
+    }
+}
+
+void MainWindow::openFrame()
+{
+    QString path = QFileDialog::getOpenFileName(this, tr("Open frame"), fileDirectory_,
+                                                tr("OpenHantek6xx4 frames (*.%1)").arg(storage::FRAME_FILE_SUFFIX));
+    if (path.isEmpty())
+        return;
+    fileDirectory_ = QFileInfo(path).absolutePath();
+    storage::FrameFile file;
+    try {
+        file = storage::loadFrameFile(path);
+    } catch (const std::exception &e) {
+        QMessageBox::warning(this, tr("Open frame"), QString::fromUtf8(e.what()));
+        return;
+    }
+    // The file's settings become the current ones, so that the sliders,
+    // readouts and a later Run match the frame.
+    runAction_->setChecked(false);
+    showingFile_ = true;
+    shown_.reset(); // not to be re-analysed with the file's settings
+    model_->edit([&](processing::ScopeSettings &s) { s = file.settings; });
+    auto a = analyse(std::move(file.frame), file.settings, stoppedAnalyzer_);
+    a->device.serial = file.serial.toStdString();
+    a->device.fpga_version = uint16_t(file.fpgaVersion);
+    a->device.pcb_version = file.pcbVersion.toStdString();
+    a->offsetsCalibrated = file.offsetsCalibrated;
+    showFrame(a, true);
+    statusBar()->showMessage(tr("Frame from %1 (%2, device %3%4)")
+                                 .arg(QFileInfo(path).fileName(),
+                                      QLocale().toString(file.time.toLocalTime(), QLocale::ShortFormat), file.serial,
+                                      file.offsetsCalibrated ? QString() : tr(", offsets uncalibrated")));
 }

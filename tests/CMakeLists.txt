@@ -55,3 +55,7 @@ add_test(NAME processing_cursors COMMAND test_cursors)
 add_executable(test_autoset processing/test_autoset.cpp)
 target_link_libraries(test_autoset PRIVATE processing)
 add_test(NAME processing_autoset COMMAND test_autoset)
+
+add_executable(test_framefile storage/test_framefile.cpp)
+target_link_libraries(test_framefile PRIVATE storage)
+add_test(NAME storage_framefile COMMAND test_framefile)

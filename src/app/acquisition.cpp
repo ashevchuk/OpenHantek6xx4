@@ -130,20 +130,30 @@ void Acquisition::configure()
     }
 }
 
-void Acquisition::publish(h6xx4::Frame frame)
+std::shared_ptr<Acquired> analyse(h6xx4::Frame frame, const processing::ScopeSettings &settings,
+                                  processing::Analyzer &analyzer)
 {
     auto a = std::make_shared<Acquired>();
-    a->window = settings_.window(frame.sample_rate);
+    a->settings = settings;
+    a->window = settings.window(frame.sample_rate);
     a->traces = processing::traces(frame, a->window);
-    a->measurements = analyzer_.analyze(frame, settings_.analysis_input(frame.sample_rate));
+    auto in = settings.analysis_input(frame.sample_rate);
+    a->measurements = analyzer.analyze(frame, in);
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
-        if (settings_.spectrum[ch])
-            a->spectrumTraces[ch] = processing::spectrumTrace(a->measurements[ch], settings_.spectrum_db_per_div,
-                                                                  settings_.spectrum_hz_per_div);
-    auto in = settings_.analysis_input(frame.sample_rate);
-    a->cursorScales = processing::cursorScales(frame, a->window, in.probe, a->measurements, settings_.spectrum,
-                                               settings_.spectrum_db_per_div, settings_.spectrum_hz_per_div);
+        if (settings.spectrum[ch])
+            a->spectrumTraces[ch] = processing::spectrumTrace(a->measurements[ch], settings.spectrum_db_per_div,
+                                                                  settings.spectrum_hz_per_div);
+    a->cursorScales = processing::cursorScales(frame, a->window, in.probe, a->measurements, settings.spectrum,
+                                               settings.spectrum_db_per_div, settings.spectrum_hz_per_div);
     a->frame = std::move(frame);
+    return a;
+}
+
+void Acquisition::publish(h6xx4::Frame frame)
+{
+    auto a = analyse(std::move(frame), settings_, analyzer_);
+    a->device = device_->info();
+    a->offsetsCalibrated = device_->offsets_calibrated();
     {
         QMutexLocker lock(&latestLock_);
         latest_ = std::move(a);
