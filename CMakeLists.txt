@@ -1,0 +1,22 @@
+cmake_minimum_required(VERSION 3.21)
+project(OpenHantek6xx4 VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+add_compile_options(-Wall -Wextra)
+option(OH6XX4_WERROR "Treat compiler warnings as errors" ON)
+if(OH6XX4_WERROR)
+    add_compile_options(-Werror)
+endif()
+
+find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(LIBUSB REQUIRED IMPORTED_TARGET libusb-1.0)
+pkg_check_modules(FFTW REQUIRED IMPORTED_TARGET fftw3)
+
+enable_testing()
+
+add_subdirectory(src/app)
+add_subdirectory(tools/h6xx4-cli)
