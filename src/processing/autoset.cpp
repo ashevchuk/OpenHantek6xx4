@@ -17,7 +17,7 @@ constexpr int VERTICAL_TIMEBASE_SLOW = 23; // 100 ms/div, 1.6 s per record
 // Timebases tried for the trigger source frequency, from fast to slow, so
 // that the first one with enough periods is not an alias.
 constexpr int SEARCH_FAST[] = {8, 11, 14, 17, 20}; // 1 us .. 10 ms/div
-constexpr int SEARCH_SLOW[] = {23, 24};            // 100, 200 ms/div
+constexpr int SEARCH_SLOW[] = {24};                // 200 ms/div: 2 periods of 1 Hz in the record
 constexpr int LAST_FRAME_TIMEBASE = h6xx4::FIRST_ROLL_TIMEBASE - 1;
 constexpr uint32_t AUTOSET_DEPTH = 4096;
 
@@ -34,6 +34,13 @@ constexpr int MIN_SIGNAL_CODES = 4;
 constexpr double MIN_PERIODS_IN_RECORD = 2;
 constexpr double MIN_PERIODS_ON_SCREEN = 2;
 constexpr double SWING_FRACTION = 0.5; // a timebase must show this much of the envelope
+// A swing below this fraction of one seen before in the fast phase means a
+// signal slower than the fast window (it showed in one capture, not in the
+// next): the slow phase follows at once.
+constexpr double INTERMITTENT_FRACTION = 0.5;
+// Swings of fewer codes are mostly quantisation and noise and do not count
+// as seen; clipped swings count, as lower bounds.
+constexpr int SWING_RESOLVED_CODES = 8;
 constexpr uint8_t CODE_MIN = 0, CODE_MAX = 255;
 
 double vdivVolts(int index)
@@ -94,6 +101,7 @@ void Autoset::startVertical(Phase phase)
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
         state_[ch] = capture_.channels[ch].enabled ? Channel::Pending : Channel::NoSignal;
         lowestVdiv_[ch] = 0;
+        largestSwing_[ch] = 0;
     }
 }
 
@@ -156,7 +164,18 @@ void Autoset::vertical(const h6xx4::Frame &frame)
             continue;
         }
         auto [lo, hi] = std::minmax_element(codes.begin(), codes.end());
-        if (!settleChannel(ch, *lo, *hi, lastTry)) {
+        bool settled = settleChannel(ch, *lo, *hi, lastTry);
+        double swing = vmax_[ch] - vmin_[ch];
+        if (phase_ == Phase::VerticalFast && swing < INTERMITTENT_FRACTION * largestSwing_[ch]) {
+            startSlowFromSeen();
+            return;
+        }
+        if ((*hi - *lo >= SWING_RESOLVED_CODES || *lo == CODE_MIN || *hi == CODE_MAX) && swing > largestSwing_[ch]) {
+            largestSwing_[ch] = swing;
+            seenLow_[ch] = vmin_[ch];
+            seenHigh_[ch] = vmax_[ch];
+        }
+        if (!settled) {
             pending = true;
             continue;
         }
@@ -166,6 +185,23 @@ void Autoset::vertical(const h6xx4::Frame &frame)
     }
     if (!pending)
         finishVertical();
+}
+
+// The slow phase starts at the ranges that fit the largest swings seen in
+// the fast phase, so that it usually needs a single capture.
+void Autoset::startSlowFromSeen()
+{
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+        if (!(largestSwing_[ch] > 0))
+            continue;
+        // A clip seen at some range makes the swing a lower bound: start ten
+        // times less sensitive than that range, where one capture resolves it.
+        int lowest = lowestVdiv_[ch] > 0 ? std::min(lowestVdiv_[ch] - 1 + DECADE, h6xx4::NUM_VDIVS - 1) : 0;
+        auto [vdiv, zero] = fitVertical(seenLow_[ch], seenHigh_[ch], capture_.channels[ch].probe, lowest);
+        capture_.channels[ch].vdiv = vdiv;
+        capture_.set_zero_divs(ch, zero);
+    }
+    startVertical(Phase::VerticalSlow);
 }
 
 void Autoset::finishVertical()

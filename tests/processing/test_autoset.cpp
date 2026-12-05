@@ -177,14 +177,18 @@ int main()
     // GPS PPS: 1 Hz, 100 ms pulses of 3.5 V, x10 probe: 1 V/div at the tip
     // (3.5 div), 200 ms/div (2 periods), trigger at 1.75 V.
     {
-        auto user = oneChannel(0, VDIV_1V, 10);
-        auto a = run(user, {square(1, 0, 3.5, 0.1), {}, {}, {}});
+        auto user = oneChannel(0, VDIV_10V, 10);
+        int captures = 0;
+        auto a = run(user, {square(1, 0, 3.5, 0.1), {}, {}, {}}, &captures);
         const auto &r = a.result();
         check(a.outcome() == AutosetOutcome::Done, "PPS: done");
         check(r.channels[0].vdiv == VDIV_100MV, "PPS: 100 mV/div, got " + std::to_string(r.channels[0].vdiv));
         near(r.zero_divs(0), -1.75, 0.05, "PPS: signal centred");
         check(r.timebase == TB_200MS, "PPS: 200 ms/div, got " + std::to_string(r.timebase));
         near(r.trigger_volts, 1.75, 0.2, "PPS: trigger mid-swing");
+        // The fast window shows the pulse in some captures only, which
+        // switches to the slow phase at once; one slow capture settles it.
+        check(captures <= 7, "PPS: few captures: " + std::to_string(captures));
     }
 
     // A channel without a signal keeps its settings; the trigger moves from

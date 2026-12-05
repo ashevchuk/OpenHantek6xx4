@@ -45,6 +45,7 @@ private:
     void search(const h6xx4::Frame &frame);
     // Settles one channel from its codes; returns true when it is settled.
     bool settleChannel(int ch, uint8_t lo, uint8_t hi, bool lastTry);
+    void startSlowFromSeen();
     void finishVertical();
     void finish(AutosetOutcome outcome, int timebase);
 
@@ -58,6 +59,8 @@ private:
     std::array<Channel, h6xx4::CHANNELS> state_{};
     std::array<int, h6xx4::CHANNELS> lowestVdiv_{}; // more sensitive ranges clipped
     std::array<double, h6xx4::CHANNELS> vmin_{}, vmax_{}; // envelope at the probe tip
+    std::array<double, h6xx4::CHANNELS> largestSwing_{}; // in the current vertical phase
+    std::array<double, h6xx4::CHANNELS> seenLow_{}, seenHigh_{}; // the envelope of the largest swing
     double triggerVolts_ = 0;
     Analyzer analyzer_;
 };

@@ -19,6 +19,16 @@ constexpr int STATUS_POLL_MS = 3; // the SDK polls every 3 ms
 constexpr int FRONTEND_SETTLE_MS = 200;
 constexpr int ROLL_INTERVAL_MS = h6xx4::ROLL_INTERVAL_US / 1000;
 
+// The relays and offset DACs follow these settings (the offsets also
+// depend on the sampling mode); while they stay the same the input does not
+// drift after a configure and needs no settling time.
+bool sameFrontEnd(const h6xx4::Settings &a, const h6xx4::Settings &b)
+{
+    return a.mask == b.mask && a.vdiv == b.vdiv && a.coupling == b.coupling && a.level == b.level
+           && a.bandwidth_limit == b.bandwidth_limit
+           && h6xx4::sampling_mode(a.mask, a.timebase) == h6xx4::sampling_mode(b.mask, b.timebase);
+}
+
 } // namespace
 
 Acquisition::Acquisition(QObject *parent) : QThread(parent) {}
@@ -186,10 +196,12 @@ void Acquisition::readRoll()
     pause(ROLL_INTERVAL_MS);
 }
 
-bool Acquisition::captureOnce(const h6xx4::Settings &settings, h6xx4::Frame &frame)
+bool Acquisition::captureOnce(const h6xx4::Settings &settings, const h6xx4::Settings *previous,
+                              h6xx4::Frame &frame)
 {
     device_->configure(settings);
-    msleep(FRONTEND_SETTLE_MS);
+    if (!previous || !sameFrontEnd(*previous, settings))
+        msleep(FRONTEND_SETTLE_MS);
     device_->rearm(settings);
     unsigned int status;
     while (!((status = device_->read_status()) & h6xx4::STATUS_READY)) {
@@ -212,9 +224,14 @@ void Acquisition::runAutoset()
     setState("Autoset…");
     processing::Autoset autoset(from);
     h6xx4::Frame frame;
+    h6xx4::Settings previous;
+    bool first = true;
     while (!autoset.finished()) {
-        if (!captureOnce(autoset.captureSettings().to_device(), frame))
+        auto settings = autoset.captureSettings().to_device();
+        if (!captureOnce(settings, first ? nullptr : &previous, frame))
             return;
+        previous = settings;
+        first = false;
         autoset.next(frame);
     }
     // The device holds the last autoset capture's settings.

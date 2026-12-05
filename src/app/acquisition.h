@@ -66,9 +66,9 @@ private:
     void captureFrame();
     void readRoll();
     void runAutoset();
-    // Configures, lets the front end settle and captures one frame;
-    // false when interrupted.
-    bool captureOnce(const h6xx4::Settings &settings, h6xx4::Frame &frame);
+    // Configures, lets the front end settle unless it is the same as with
+    // the previous settings, and captures one frame; false when interrupted.
+    bool captureOnce(const h6xx4::Settings &settings, const h6xx4::Settings *previous, h6xx4::Frame &frame);
     void publish(h6xx4::Frame frame);
     void setState(const QString &state);
     // Sleeps up to ms; returns early when settings change, acquisition stops
