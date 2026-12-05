@@ -38,6 +38,8 @@ public:
     // Hides a channel's trace until it is enabled again, without waiting for
     // the next frame.
     void setChannelVisible(int channel, bool visible);
+    // A reference trace drawn behind the channels; empty hides it.
+    void setReference(const processing::Trace &trace);
     // The selected cursor follows the mouse.
     void setCursors(const processing::Cursors &cursors, int selected);
 
@@ -93,6 +95,9 @@ private:
     bool tracesPending_ = false;
     std::array<ChannelBuffer, h6xx4::CHANNELS> channels_;
     std::array<ChannelBuffer, h6xx4::CHANNELS> spectra_;
+    ChannelBuffer reference_;
+    processing::Trace pendingReference_;
+    bool referencePending_ = false;
     std::array<QColor, h6xx4::CHANNELS> colors_;
     std::array<bool, h6xx4::CHANNELS> visible_{true, true, true, true};
 

@@ -150,6 +150,12 @@ void ScopeWidget::showTraces(const std::array<processing::Trace, h6xx4::CHANNELS
     updateZoomLabel();
 }
 
+void ScopeWidget::setReference(const processing::Trace &trace)
+{
+    view_->setReference(trace);
+    zoomView_->setReference(trace);
+}
+
 void ScopeWidget::showRecord(const processing::RecordExtent &extent, double triggerX)
 {
     overview_->setRecord(extent, triggerX);

@@ -15,7 +15,10 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QInputDialog>
+#include <QMenu>
 #include <QMessageBox>
+#include <QToolButton>
 #include <QStandardPaths>
 #include <QLabel>
 #include <QStatusBar>
@@ -63,6 +66,23 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *
         CalibrationWizard wizard(acquisition_, this);
         wizard.exec();
     });
+
+    auto *referenceButton = new QToolButton;
+    referenceButton->setText(tr("REF"));
+    referenceButton->setToolTip(tr("A reference trace behind the channels: a copy of a channel as it is on "
+                                   "screen, or from a frame file"));
+    referenceButton->setPopupMode(QToolButton::InstantPopup);
+    auto *referenceMenu = new QMenu(referenceButton);
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
+        connect(referenceMenu->addAction(tr("From CH%1 on screen").arg(ch + 1)), &QAction::triggered, this,
+                [this, ch] { setReferenceFromScreen(ch); });
+    connect(referenceMenu->addAction(tr("From frame file…")), &QAction::triggered, this,
+            &MainWindow::setReferenceFromFile);
+    referenceMenu->addSeparator();
+    connect(referenceMenu->addAction(tr("Clear")), &QAction::triggered, this,
+            [this] { setReference({}, QString()); });
+    referenceButton->setMenu(referenceMenu);
+    fileToolbar->addWidget(referenceButton);
 
     auto *toolbar = addToolBar(tr("Acquisition"));
     toolbar->setObjectName("acquisitionToolbar");
@@ -234,6 +254,67 @@ void MainWindow::showFrame(const std::shared_ptr<const Acquired> &a, bool measur
         measurementTimer_.restart();
         measurements_->showMeasurements(a->measurements);
     }
+}
+
+void MainWindow::setReference(const processing::Trace &trace, const QString &description)
+{
+    reference_ = description;
+    scope_->setReference(trace);
+    statusBar()->showMessage(description.isEmpty() ? tr("Reference cleared") : tr("Reference: %1").arg(description),
+                             FILE_MESSAGE_MS);
+}
+
+namespace {
+
+// The scale a channel was captured with, for the reference's description.
+QString scaleText(const processing::ScopeSettings &s, int channel)
+{
+    QString time = s.sample_rate > 0 ? QObject::tr("record over the screen")
+                                     : siFormat(s.timebase_seconds(), "s", 3) + QObject::tr("/div");
+    return QObject::tr("CH%1, %2/div, %3").arg(channel + 1).arg(siFormat(s.volts_per_div(channel), "V", 3), time);
+}
+
+} // namespace
+
+void MainWindow::setReferenceFromScreen(int channel)
+{
+    if (!shown_ || shown_->traces[channel].empty()) {
+        statusBar()->showMessage(tr("CH%1 has no trace on screen").arg(channel + 1), FILE_MESSAGE_MS);
+        return;
+    }
+    setReference(shown_->traces[channel], scaleText(shown_->settings, channel));
+}
+
+void MainWindow::setReferenceFromFile()
+{
+    QString path = QFileDialog::getOpenFileName(this, tr("Reference from frame file"), fileDirectory_,
+                                                tr("OpenHantek6xx4 frames (*.%1)").arg(storage::FRAME_FILE_SUFFIX));
+    if (path.isEmpty())
+        return;
+    fileDirectory_ = QFileInfo(path).absolutePath();
+    storage::FrameFile file;
+    try {
+        file = storage::loadFrameFile(path);
+    } catch (const std::exception &e) {
+        QMessageBox::warning(this, tr("Reference from frame file"), QString::fromUtf8(e.what()));
+        return;
+    }
+    QStringList channels;
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
+        if (!file.frame.codes[ch].empty())
+            channels << tr("CH%1").arg(ch + 1);
+    if (channels.isEmpty())
+        return;
+    QString chosen = channels.first();
+    if (channels.size() > 1) {
+        bool ok = false;
+        chosen = QInputDialog::getItem(this, tr("Reference from frame file"), tr("Channel"), channels, 0, false, &ok);
+        if (!ok)
+            return;
+    }
+    const int channel = chosen.mid(2).toInt() - 1;
+    auto a = analyse(std::move(file.frame), file.settings, stoppedAnalyzer_);
+    setReference(a->traces[channel], QFileInfo(path).fileName() + ", " + scaleText(file.settings, channel));
 }
 
 // The overview of the record on screen; a view offset beyond the record

@@ -32,6 +32,9 @@ private:
     void showFrame(const std::shared_ptr<const Acquired> &a, bool measurementsNow);
     void openFrame();
     void reanalyseStoppedFrame();
+    void setReferenceFromScreen(int channel);
+    void setReferenceFromFile();
+    void setReference(const processing::Trace &trace, const QString &description);
     void showRecord(const Acquired &a);
     void saveFrame();
     void exportFrameCsv();
@@ -59,4 +62,5 @@ private:
     bool showingFile_ = false;              // a frame from a file, until acquisition runs again
     processing::Analyzer stoppedAnalyzer_; // for opened and stopped frames, in the GUI thread
     QString fileDirectory_;
+    QString reference_; // what the reference trace shows; empty without one
 };

@@ -26,6 +26,7 @@ const QColor BORDER(0xff, 0xff, 0xff);
 const QColor GRID(0xc0, 0xc0, 0xc0);
 constexpr int SPECTRUM_DARKER = 150; // spectra in a darker shade of the channel colour
 const QColor MARKERS_COLOR(0xe0, 0xe0, 0xe0);
+const QColor REFERENCE_COLOR(0xa0, 0xa0, 0xa0);
 constexpr int UNSELECTED_CURSOR_DARKER = 200;
 constexpr int CURSOR_VERTICES = 8;           // the most one cursor needs: a rectangle of lines
 constexpr double MARKER_SNAP = 1.0 / DIVS_SUB; // a press this close to a marker grabs it
@@ -60,6 +61,8 @@ ScopeView::~ScopeView()
             c.vao.destroy();
             c.buffer.destroy();
         }
+    reference_.vao.destroy();
+    reference_.buffer.destroy();
     for (auto &v : gridVao_)
         v.destroy();
     grid_.destroy();
@@ -79,6 +82,13 @@ void ScopeView::setDefaultSurfaceFormat()
 void ScopeView::setChannelColor(int channel, const QColor &color)
 {
     colors_[channel] = color;
+    update();
+}
+
+void ScopeView::setReference(const processing::Trace &trace)
+{
+    pendingReference_ = trace;
+    referencePending_ = true;
     update();
 }
 
@@ -142,6 +152,9 @@ void ScopeView::initializeGL()
             c.buffer.setUsagePattern(QOpenGLBuffer::DynamicDraw);
             c.vao.create();
         }
+    reference_.buffer.create();
+    reference_.buffer.setUsagePattern(QOpenGLBuffer::StaticDraw);
+    reference_.vao.create();
     cursorBuffer_.create();
     cursorBuffer_.setUsagePattern(QOpenGLBuffer::DynamicDraw);
     cursorVao_.create();
@@ -217,8 +230,17 @@ void ScopeView::paintGL()
         }
         tracesPending_ = false;
     }
+    if (referencePending_) {
+        upload(reference_, pendingReference_);
+        referencePending_ = false;
+    }
     if (zoomed_)
         program_->setUniformValue(matrixLocation_, matrix_ * zoomMatrix());
+    if (reference_.points) {
+        program_->setUniformValue(colorLocation_, REFERENCE_COLOR);
+        QOpenGLVertexArrayObject::Binder bind(&reference_.vao);
+        gl->glDrawArrays(GL_LINE_STRIP, 0, reference_.points);
+    }
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
         if (!visible_[ch])
             continue;

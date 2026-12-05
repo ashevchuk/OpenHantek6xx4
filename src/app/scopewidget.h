@@ -31,6 +31,7 @@ public:
                     const processing::CursorScale &timeScale);
     // The record of the frame on screen, for the overview above the screen.
     void showRecord(const processing::RecordExtent &extent, double triggerX);
+    void setReference(const processing::Trace &trace);
 
 private:
     void updateFromModel();
