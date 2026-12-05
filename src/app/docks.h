@@ -55,6 +55,7 @@ private:
         QComboBox *coupling;
         QComboBox *probe;
         QCheckBox *bandwidthLimit;
+        QCheckBox *invert;
     };
     SettingsModel *model_;
     std::array<Row, h6xx4::CHANNELS> rows_;

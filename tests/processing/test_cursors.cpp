@@ -147,6 +147,12 @@ int main()
     check(near(voltageScale(f, {200, 0.5, false, 1.5}, 3, 10).x_zero, -1.5), "moved view: t = 0 moves");
     check(near(voltageScale(f, {200, 0.5, true, 1.5}, 3, 10).x_zero, 5), "roll ignores the offset");
 
+    // Inverted channel: voltage readouts change sign.
+    {
+        auto inv = voltageScale(f, {200, 0.5, false}, 3, -10);
+        check(near(inv.y_per_div, -1.0), "inverted: negative volts per division");
+    }
+
     if (failures == 0)
         std::printf("ok\n");
     return failures ? 1 : 0;

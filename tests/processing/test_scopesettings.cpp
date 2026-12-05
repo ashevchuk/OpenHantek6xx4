@@ -107,6 +107,17 @@ int main()
         check(c.window(1e3).offset_divs == 0, "roll has no view offset");
     }
 
+    // Inversion: a display setting, the probe factor's sign.
+    {
+        ScopeSettings a, b;
+        b.channels[0].probe = 10;
+        b.channels[0].invert = true;
+        check(b.signed_probe(0) == -10 && b.analysis_input(1e6).probe[0] == -10, "inverted probe factor");
+        check(b.window(1e6).invert[0] && !b.window(1e6).invert[1], "window marks inverted channels");
+        a.channels[0].probe = 10;
+        check(a.sameDeviceSettings(b), "inversion leaves the device settings alone");
+    }
+
     std::printf("scope settings tests: %d failures\n", failures);
     return failures ? 1 : 0;
 }

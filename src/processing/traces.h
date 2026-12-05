@@ -28,6 +28,8 @@ struct ScreenWindow {
     // Triggered frames: the view moved within the record by this many
     // divisions (positive: later samples); roll frames: unused.
     double offset_divs = 0;
+    // Channels drawn mirrored about their 0 V position.
+    std::array<bool, h6xx4::CHANNELS> invert{};
 };
 
 // Interleaved x, y per sample, only for samples on screen plus one beyond

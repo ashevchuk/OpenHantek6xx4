@@ -79,11 +79,18 @@ ScreenWindow ScopeSettings::window(double capture_rate) const
     w.roll = roll();
     w.trigger_fraction = std::clamp(trigger_position, 0, 100) / 100.0;
     w.offset_divs = w.roll ? 0 : view_offset;
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
+        w.invert[ch] = channels[ch].invert;
     if (sample_rate > 0)
         w.samples_per_div = to_device().depth / DIVS_TIME;
     else
         w.samples_per_div = capture_rate * timebase_seconds();
     return w;
+}
+
+double ScopeSettings::signed_probe(int channel) const
+{
+    return channels[channel].invert ? -channels[channel].probe : channels[channel].probe;
 }
 
 double ScopeSettings::volts_per_div(int channel) const
@@ -112,7 +119,7 @@ AnalysisInput ScopeSettings::analysis_input(double capture_rate) const
 {
     AnalysisInput in;
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
-        in.probe[ch] = channels[ch].probe;
+        in.probe[ch] = signed_probe(ch);
     in.window = window_function;
     in.screen = this->window(capture_rate);
     return in;

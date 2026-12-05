@@ -86,6 +86,7 @@ processing::ScopeSettings loadScope(Store &store)
             c.probe = 1;
         c.zero_code = std::clamp(g.value("zeroCode", c.zero_code).toInt(), 0, 255);
         c.bandwidth_limit = g.value("bandwidthLimit", c.bandwidth_limit).toBool();
+        c.invert = g.value("invert", c.invert).toBool();
         s.spectrum[ch] = g.value("spectrum", false).toBool();
     }
     auto h = group(store, "horizontal");
@@ -143,6 +144,7 @@ void saveScope(Store &store, const processing::ScopeSettings &s)
         g.setValue("probe", c.probe);
         g.setValue("zeroCode", c.zero_code);
         g.setValue("bandwidthLimit", c.bandwidth_limit);
+        g.setValue("invert", c.invert);
         g.setValue("spectrum", s.spectrum[ch]);
     }
     auto h = group(store, "horizontal");

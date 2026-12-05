@@ -140,6 +140,20 @@ int main()
         check(traces(g, w, Interpolation::Sinc)[0] == linear, "no sinc on peak detect pairs");
     }
 
+    // Inverted channel: mirrored about its 0 V code (level 100).
+    {
+        h6xx4::Frame g;
+        g.settings.depth = 4;
+        g.settings.trigger_position = 50;
+        g.settings.level[1] = 100;
+        g.codes[1] = {130, 130, 130, 130};
+        ScreenWindow w{1, 0.5, false};
+        auto plain = traces(g, w)[1];
+        w.invert[1] = true;
+        auto inverted = traces(g, w)[1];
+        check(near(plain[1], (130 - 128) / 31.0) && near(inverted[1], (70 - 128) / 31.0), "inverted trace mirrored");
+    }
+
     std::printf("trace tests: %d failures\n", failures);
     return failures ? 1 : 0;
 }

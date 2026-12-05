@@ -227,7 +227,7 @@ void exportCsv(const QString &path, const h6xx4::Frame &frame, const processing:
             csv << ',';
             if (i < codes.size())
                 csv << QString::number(h6xx4::code_to_volts(codes[i], s.level[ch], s.vdiv[ch],
-                                                            float(settings.channels[ch].probe)),
+                                                            float(settings.signed_probe(ch))),
                                        'g', 7);
         }
         csv << "\n";

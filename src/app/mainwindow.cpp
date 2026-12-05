@@ -186,6 +186,18 @@ void MainWindow::showAcquired()
                             .arg(framesPerSecond_, 0, 'f', 1));
 }
 
+namespace {
+
+bool sameInversion(const processing::ScopeSettings &a, const processing::ScopeSettings &b)
+{
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
+        if (a.channels[ch].invert != b.channels[ch].invert)
+            return false;
+    return true;
+}
+
+} // namespace
+
 // A stopped frame follows the display settings (view offset, spectrum and
 // its scales); its samples and their volts stay those of the capture.
 void MainWindow::reanalyseStoppedFrame()
@@ -196,8 +208,10 @@ void MainWindow::reanalyseStoppedFrame()
     auto s = shown_->settings;
     if (s.spectrum == now.spectrum && s.window_function == now.window_function
         && s.spectrum_db_per_div == now.spectrum_db_per_div && s.spectrum_hz_per_div == now.spectrum_hz_per_div
-        && s.view_offset == now.view_offset && s.interpolation == now.interpolation)
+        && s.view_offset == now.view_offset && s.interpolation == now.interpolation && sameInversion(s, now))
         return;
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
+        s.channels[ch].invert = now.channels[ch].invert;
     s.view_offset = now.view_offset;
     s.interpolation = now.interpolation;
     s.spectrum = now.spectrum;

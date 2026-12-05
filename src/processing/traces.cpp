@@ -70,12 +70,6 @@ double lanczos(double x)
     return LANCZOS_A * std::sin(px) * std::sin(px / LANCZOS_A) / (px * px);
 }
 
-// Screen y of a code.
-float screenY(double code)
-{
-    return float((code - h6xx4::SCREEN_CENTER_CODE) / h6xx4::CODES_PER_DIV);
-}
-
 } // namespace
 
 std::array<Trace, h6xx4::CHANNELS> traces(const h6xx4::Frame &frame, const ScreenWindow &window,
@@ -99,6 +93,12 @@ std::array<Trace, h6xx4::CHANNELS> traces(const h6xx4::Frame &frame, const Scree
             continue;
         Trace &t = out[ch];
         const long n = static_cast<long>(codes.size());
+        // Inverted: mirrored about the channel's 0 V code.
+        const double mirror = window.invert[ch] ? 2.0 * frame.settings.level[ch] : 0;
+        auto screenY = [&](double code) {
+            return float(((window.invert[ch] ? mirror - code : code) - h6xx4::SCREEN_CENTER_CODE)
+                         / h6xx4::CODES_PER_DIV);
+        };
         auto point = [&](double x, float y) {
             t.push_back(static_cast<float>(x));
             t.push_back(y);

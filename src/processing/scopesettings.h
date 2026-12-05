@@ -24,6 +24,7 @@ struct ChannelSettings {
     double probe = 1;
     int zero_code = h6xx4::SCREEN_CENTER_CODE; // screen code (0..255) of 0 V: the vertical position
     bool bandwidth_limit = false;
+    bool invert = false; // display and measurements only; the trigger sees the signal
 };
 
 struct ScopeSettings {
@@ -66,6 +67,9 @@ struct ScopeSettings {
     // explicit sample rate the whole record fills the screen.
     ScreenWindow window(double capture_rate) const;
 
+    // The probe factor with the sign of the inversion: volts computed with it
+    // are those of the inverted channel.
+    double signed_probe(int channel) const;
     // Volts per division at the probe tip.
     double volts_per_div(int channel) const;
     // Vertical position of a channel's 0 V, in divisions from the centre.

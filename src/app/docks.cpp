@@ -110,6 +110,8 @@ ChannelDock::ChannelDock(SettingsModel *model, QWidget *parent)
             r.probe->addItem(QStringLiteral("x%1").arg(f), f);
         r.bandwidthLimit = new QCheckBox(tr("BW limit"));
         r.bandwidthLimit->setToolTip(tr("Front-end bandwidth limit"));
+        r.invert = new QCheckBox(tr("Inv"));
+        r.invert->setToolTip(tr("Show and measure the channel inverted; the trigger sees the signal as it is"));
 
         int col = 0;
         layout->addWidget(r.enabled, ch, col++);
@@ -118,6 +120,7 @@ ChannelDock::ChannelDock(SettingsModel *model, QWidget *parent)
         layout->addWidget(r.coupling, ch, col++);
         layout->addWidget(r.probe, ch, col++);
         layout->addWidget(r.bandwidthLimit, ch, col++);
+        layout->addWidget(r.invert, ch, col++);
 
         connect(r.enabled, &QCheckBox::toggled, this,
                 [this, ch](bool on) { model_->edit([&](ScopeSettings &s) { s.channels[ch].enabled = on; }); });
@@ -137,6 +140,8 @@ ChannelDock::ChannelDock(SettingsModel *model, QWidget *parent)
         connect(r.bandwidthLimit, &QCheckBox::toggled, this, [this, ch](bool on) {
             model_->edit([&](ScopeSettings &s) { s.channels[ch].bandwidth_limit = on; });
         });
+        connect(r.invert, &QCheckBox::toggled, this,
+                [this, ch](bool on) { model_->edit([&](ScopeSettings &s) { s.channels[ch].invert = on; }); });
     }
     layout->setColumnStretch(2, 1);
     dockBody(this, layout);
@@ -159,7 +164,7 @@ void ChannelDock::updateFromModel()
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
         const auto &c = s.channels[ch];
         Row &r = rows_[ch];
-        QSignalBlocker b1(r.enabled), b2(r.vdiv), b3(r.coupling), b4(r.probe), b5(r.bandwidthLimit);
+        QSignalBlocker b1(r.enabled), b2(r.vdiv), b3(r.coupling), b4(r.probe), b5(r.bandwidthLimit), b6(r.invert);
         r.enabled->setChecked(c.enabled);
         for (int i = 0; i < h6xx4::NUM_VDIVS; i++)
             r.vdiv->setItemText(i, siFormat(vdivVolts(i) * c.probe, "V") + tr("/div"));
@@ -167,8 +172,10 @@ void ChannelDock::updateFromModel()
         r.coupling->setCurrentIndex(c.coupling);
         r.probe->setCurrentIndex(r.probe->findData(c.probe));
         r.bandwidthLimit->setChecked(c.bandwidth_limit);
+        r.invert->setChecked(c.invert);
         for (QWidget *w : {static_cast<QWidget *>(r.vdiv), static_cast<QWidget *>(r.coupling),
-                           static_cast<QWidget *>(r.probe), static_cast<QWidget *>(r.bandwidthLimit)})
+                           static_cast<QWidget *>(r.probe), static_cast<QWidget *>(r.bandwidthLimit),
+                           static_cast<QWidget *>(r.invert)})
             w->setEnabled(c.enabled);
     }
 }
