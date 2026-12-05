@@ -328,7 +328,8 @@ void MainWindow::showRecord(const Acquired &a)
         n = std::max(n, long(codes.size()));
     if (n == 0)
         return;
-    auto extent = processing::recordExtent(n, a.frame.settings.depth, a.frame.settings.trigger_position, a.window);
+    auto extent = processing::recordExtent(n, a.frame.settings.depth, a.frame.settings.trigger_position,
+                                           a.frame.sample_rate, a.window);
     scope_->showRecord(extent, processing::DIVS_TIME * (a.window.trigger_fraction - 0.5));
     auto [lo, hi] = processing::offsetLimits(extent);
     double offset = model_->scope().view_offset;

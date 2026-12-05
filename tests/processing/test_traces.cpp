@@ -63,7 +63,7 @@ int main()
     // Trigger at 10 % of the record shown at 10 % of the screen width.
     f = ramp_frame(4096, 10);
     t = traces(f, {250, 0.1, false});
-    long ti = trigger_index(4096, 10);
+    long ti = trigger_index(4096, 10, 0);
     check(ti == 409, "trigger index");
     bool found = false;
     for (size_t k = 0; k < t[3].size(); k += 2)
@@ -89,7 +89,7 @@ int main()
     {
         auto g = ramp_frame(4096, 50);
         ScreenWindow moved{250, 0.5, false, 2.0};
-        auto e = recordExtent(4096, 4096, 50, {250, 0.5, false});
+        auto e = recordExtent(4096, 4096, 50, 0, {250, 0.5, false});
         check(near(e.first, -8.192) && near(e.last, -8.192 + 4095 / 250.0), "record extent");
         auto [lo, hi] = offsetLimits(e);
         check(near(lo, -3.192) && near(hi, 3.188), "offset limits keep the screen in the record");
@@ -98,10 +98,28 @@ int main()
         auto r0 = screenRange(g, 0, {250, 0.5, false}), r1 = screenRange(g, 0, moved);
         check(r1.first == r0.first + 500 && r1.second == std::min(4095L, r0.second + 500), "moved by 500 samples");
         check(near(t1[0][0], t0[0][0] + 500 / 250.0 - 2.0), "x of the first drawn sample");
-        auto roll = recordExtent(1000, 4096, 50, {250, 0.5, true, 2.0});
+        auto roll = recordExtent(1000, 4096, 50, 0, {250, 0.5, true, 2.0});
         check(near(roll.last, 5), "roll: the newest sample at the right edge");
-        auto [rlo, rhi] = offsetLimits(recordExtent(1000, 1000, 50, {250, 0.5, false}));
+        auto [rlo, rhi] = offsetLimits(recordExtent(1000, 1000, 50, 0, {250, 0.5, false}));
         check(near(rlo, 0) && near(rhi, 0), "a record shorter than the screen cannot move");
+    }
+
+    // Trigger latency: at 1 GSa/s the level is crossed 8 samples before the
+    // configured trigger position, and that sample is drawn at x = 0.
+    {
+        check(trigger_index(4096, 50, 1e9) == 2040 && trigger_index(4096, 50, 500e6) == 2044
+                  && trigger_index(4096, 50, 1e6) == 2048,
+              "trigger index corrected by the latency in whole samples");
+        auto g = ramp_frame(4096, 50);
+        g.sample_rate = 1e9;
+        auto t = traces(g, {250, 0.5, false});
+        bool at_zero = false;
+        for (size_t k = 0; k < t[0].size(); k += 2)
+            if (near(t[0][k], 0.0)) {
+                at_zero = near(t[0][k + 1], (2040 % 256 - 128) / 31.0);
+                break;
+            }
+        check(at_zero, "the sample at the trigger crossing is drawn at x = 0");
     }
 
     // Interpolation. A sine of 100 codes amplitude, 4 samples per period, at

@@ -22,6 +22,11 @@ struct DeviceDescription {
     // channels (see max_depth()).
     std::array<uint32_t, 5> record_lengths;
     std::array<uint16_t, 7> probe_factors;
+    // Seconds from the signal crossing the trigger level to the sample the
+    // read address puts at the trigger position, left after the delay that
+    // start_address() takes off (measured on edges of 5 ns rise time, the
+    // same for 1, 2 and 4 channels and both slopes).
+    double trigger_latency;
 };
 
 constexpr DeviceDescription HANTEK_6254BD = {
@@ -32,6 +37,7 @@ constexpr DeviceDescription HANTEK_6254BD = {
     SAMPLE_CLOCK,
     {4096, 8192, 15872, 32256, 65024},
     {1, 10, 20, 50, 100, 500, 1000},
+    8e-9,
 };
 
 } // namespace h6xx4

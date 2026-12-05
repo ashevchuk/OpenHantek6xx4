@@ -217,7 +217,7 @@ void exportCsv(const QString &path, const h6xx4::Frame &frame, const processing:
         }
     csv << "\n";
     // Time zero: the trigger sample, or in roll mode the newest sample.
-    const long zero = s.roll ? long(rows) - 1 : processing::trigger_index(s.depth, s.trigger_position);
+    const long zero = s.roll ? long(rows) - 1 : processing::trigger_index(s.depth, s.trigger_position, frame.sample_rate);
     for (size_t i = 0; i < rows; i++) {
         csv << QString::number((long(i) - zero) / frame.sample_rate, 'g', 10);
         for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {

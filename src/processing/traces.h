@@ -58,12 +58,14 @@ struct RecordExtent {
     double first;
     double last;
 };
-RecordExtent recordExtent(long n, uint32_t depth, uint8_t trigger_position, const ScreenWindow &window);
+RecordExtent recordExtent(long n, uint32_t depth, uint8_t trigger_position, double sample_rate,
+                          const ScreenWindow &window);
 // The view offsets that keep the screen within the record (both 0 when the
 // record is shorter than the screen on that side).
 std::pair<double, double> offsetLimits(const RecordExtent &extent);
 
-// Index of the trigger sample in a frame of depth samples.
-long trigger_index(uint32_t depth, uint8_t trigger_position);
+// Index of the sample where the signal crossed the trigger level, in a frame
+// of depth samples; sample_rate 0 (unknown) leaves out the trigger latency.
+long trigger_index(uint32_t depth, uint8_t trigger_position, double sample_rate);
 
 } // namespace processing

@@ -2,14 +2,17 @@
 
 #include "traces.h"
 
+#include <h6xx4/description.h>
+
 #include <algorithm>
 #include <cmath>
 
 namespace processing {
 
-long trigger_index(uint32_t depth, uint8_t trigger_position)
+long trigger_index(uint32_t depth, uint8_t trigger_position, double sample_rate)
 {
-    return static_cast<long>(depth) * trigger_position / 100;
+    return static_cast<long>(depth) * trigger_position / 100
+           - std::lround(h6xx4::HANTEK_6254BD.trigger_latency * sample_rate);
 }
 
 namespace {
@@ -18,17 +21,19 @@ namespace {
 double firstX(const h6xx4::Frame &frame, long n, const ScreenWindow &window)
 {
     double offset = window.roll ? 0 : window.offset_divs;
-    return recordExtent(n, frame.settings.depth, frame.settings.trigger_position, window).first - offset;
+    return recordExtent(n, frame.settings.depth, frame.settings.trigger_position, frame.sample_rate, window).first
+           - offset;
 }
 
 } // namespace
 
-RecordExtent recordExtent(long n, uint32_t depth, uint8_t trigger_position, const ScreenWindow &window)
+RecordExtent recordExtent(long n, uint32_t depth, uint8_t trigger_position, double sample_rate,
+                          const ScreenWindow &window)
 {
     const double half = DIVS_TIME / 2;
     double first = window.roll ? half - (n - 1) / window.samples_per_div
                                : -half + DIVS_TIME * window.trigger_fraction
-                                     - trigger_index(depth, trigger_position) / window.samples_per_div;
+                                     - trigger_index(depth, trigger_position, sample_rate) / window.samples_per_div;
     return {first, first + (n - 1) / window.samples_per_div};
 }
 
