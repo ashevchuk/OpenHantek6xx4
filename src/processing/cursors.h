@@ -3,11 +3,13 @@
 // Measurement cursors: a pair of markers in screen divisions and their
 // readouts in physical units. As in OpenHantek6022 (openhantek/src/
 // scopesettings.h, DsoSettingsScopeCursor), there is one cursor for the
-// zoom markers, one per channel and one per channel spectrum.
+// zoom markers, one per trace (the channels and the math channel) and one
+// per trace's spectrum.
 
 #pragma once
 
 #include "analysis.h"
+#include "scopesettings.h"
 #include "traces.h"
 
 #include <array>
@@ -18,14 +20,15 @@ enum class CursorShape { Off, Time, Voltage, Both };
 constexpr int CURSOR_SHAPE_COUNT = 4;
 const char *cursorShapeName(CursorShape shape);
 
-// Cursor indices: the markers, then the channels, then their spectra.
+// Cursor indices: the markers, then the traces (channels 0..3, MATH_TRACE),
+// then their spectra.
 constexpr int MARKERS = 0;
-constexpr int CURSOR_COUNT = 1 + 2 * h6xx4::CHANNELS;
-constexpr int voltageCursor(int channel) { return 1 + channel; }
-constexpr int spectrumCursor(int channel) { return 1 + h6xx4::CHANNELS + channel; }
-// The channel a voltage or spectrum cursor belongs to.
-constexpr int cursorChannel(int cursor) { return (cursor - 1) % h6xx4::CHANNELS; }
-constexpr bool isSpectrumCursor(int cursor) { return cursor > h6xx4::CHANNELS; }
+constexpr int CURSOR_COUNT = 1 + 2 * TRACE_COUNT;
+constexpr int voltageCursor(int trace) { return 1 + trace; }
+constexpr int spectrumCursor(int trace) { return 1 + TRACE_COUNT + trace; }
+// The trace a voltage or spectrum cursor belongs to.
+constexpr int cursorChannel(int cursor) { return (cursor - 1) % TRACE_COUNT; }
+constexpr bool isSpectrumCursor(int cursor) { return cursor > TRACE_COUNT; }
 
 // Shape names the horizontal axis "time" and the vertical "voltage"; on a
 // spectrum cursor they measure frequency and level.
@@ -56,15 +59,15 @@ struct CursorScale {
 
 CursorScale voltageScale(const h6xx4::Frame &frame, const ScreenWindow &window, int channel, double probe);
 // The spectrum as spectrumTrace() draws it.
-CursorScale spectrumScale(const Measurements &m, double db_per_div, double hz_per_div);
+CursorScale spectrumScale(const Measurements &m, double db_per_div, double hz_per_div,
+                          double zero_divs = DIVS_VOLTAGE / 2);
 
 using CursorScales = std::array<CursorScale, CURSOR_COUNT>;
-// Scales of all cursors of a frame; the markers take the time scale of the
-// first channel that has one.
-CursorScales cursorScales(const h6xx4::Frame &frame, const ScreenWindow &window,
-                          const std::array<double, h6xx4::CHANNELS> &probe,
-                          const std::array<Measurements, h6xx4::CHANNELS> &measurements,
-                          const std::array<bool, h6xx4::CHANNELS> &spectrum, double db_per_div, double hz_per_div);
+// Scales of all cursors of a frame captured with settings, measurements
+// per trace (the math channel's not valid when it is off); the markers take
+// the time scale of the first channel that has one.
+CursorScales cursorScales(const h6xx4::Frame &frame, const ScreenWindow &window, const ScopeSettings &settings,
+                          const std::array<Measurements, TRACE_COUNT> &measurements);
 
 struct CursorReadout {
     std::array<double, 2> x{}; // t from the trigger (roll: the newest sample), or f

@@ -85,7 +85,9 @@ std::vector<double> volts(const h6xx4::Frame &frame, int channel, double probe);
 
 // Screen coordinates of a spectrum: from 0 Hz at the left edge, hz_per_div
 // per division (0: the full range up to half the sample rate over the
-// width), 0 dBV at the top edge, db_per_div per division.
-Trace spectrumTrace(const Measurements &m, double db_per_div, double hz_per_div);
+// width), 0 dBV at zero_divs from the centre (default: the top edge),
+// db_per_div per division; levels below the screen are drawn at its bottom.
+Trace spectrumTrace(const Measurements &m, double db_per_div, double hz_per_div,
+                    double zero_divs = DIVS_VOLTAGE / 2);
 
 } // namespace processing

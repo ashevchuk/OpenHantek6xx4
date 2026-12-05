@@ -117,7 +117,7 @@ private:
     void updateFromModel();
 
     SettingsModel *model_;
-    std::array<QCheckBox *, h6xx4::CHANNELS> shown_;
+    std::array<QCheckBox *, processing::TRACE_COUNT> shown_;
     QComboBox *window_;
     QComboBox *dbPerDiv_;
     QComboBox *hzPerDiv_;

@@ -17,6 +17,7 @@ constexpr int MATH_OPERATION_COUNT = 4;
 // Index of the math trace after the channels, where per-trace arrays
 // (colours) include it.
 constexpr int MATH_TRACE = h6xx4::CHANNELS;
+constexpr int TRACE_COUNT = MATH_TRACE + 1;
 
 // Name in the settings: "add", "subtract", "multiply", "divide".
 const char *mathOperationName(MathOperation op);

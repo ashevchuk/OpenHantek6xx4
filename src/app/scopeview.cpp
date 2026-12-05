@@ -61,10 +61,8 @@ ScopeView::~ScopeView()
             c.vao.destroy();
             c.buffer.destroy();
         }
-    for (auto *c : {&reference_, &math_}) {
-        c->vao.destroy();
-        c->buffer.destroy();
-    }
+    reference_.vao.destroy();
+    reference_.buffer.destroy();
     for (auto &v : gridVao_)
         v.destroy();
     grid_.destroy();
@@ -154,9 +152,6 @@ void ScopeView::initializeGL()
             c.buffer.setUsagePattern(QOpenGLBuffer::DynamicDraw);
             c.vao.create();
         }
-    math_.buffer.create();
-    math_.buffer.setUsagePattern(QOpenGLBuffer::DynamicDraw);
-    math_.vao.create();
     reference_.buffer.create();
     reference_.buffer.setUsagePattern(QOpenGLBuffer::StaticDraw);
     reference_.vao.create();
@@ -210,14 +205,14 @@ void ScopeView::upload(ChannelBuffer &c, const processing::Trace &t)
 }
 
 void ScopeView::showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces,
-                           const std::array<processing::Trace, h6xx4::CHANNELS> &spectra,
+                           const std::array<processing::Trace, processing::TRACE_COUNT> &spectra,
                            const processing::Trace &math)
 {
     // Kept until the next paint, so that a view shown later (the zoomed
     // view on a stopped frame) still gets the frame.
-    pendingTraces_ = traces;
+    std::copy(traces.begin(), traces.end(), pendingTraces_.begin());
+    pendingTraces_[processing::MATH_TRACE] = math;
     pendingSpectra_ = spectra;
-    pendingMath_ = math;
     tracesPending_ = true;
     update();
 }
@@ -231,11 +226,10 @@ void ScopeView::paintGL()
     gl->glLineWidth(1);
     program_->bind();
     if (tracesPending_) {
-        for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
-            upload(channels_[ch], pendingTraces_[ch]);
-            upload(spectra_[ch], pendingSpectra_[ch]);
+        for (int t = 0; t < processing::TRACE_COUNT; t++) {
+            upload(channels_[t], pendingTraces_[t]);
+            upload(spectra_[t], pendingSpectra_[t]);
         }
-        upload(math_, pendingMath_);
         tracesPending_ = false;
     }
     if (referencePending_) {
@@ -249,7 +243,7 @@ void ScopeView::paintGL()
         QOpenGLVertexArrayObject::Binder bind(&reference_.vao);
         gl->glDrawArrays(GL_LINE_STRIP, 0, reference_.points);
     }
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+    for (int ch = 0; ch < processing::TRACE_COUNT; ch++) {
         if (!visible_[ch])
             continue;
         for (auto [c, color] : {std::pair{&spectra_[ch], colors_[ch].darker(SPECTRUM_DARKER)},
@@ -260,11 +254,6 @@ void ScopeView::paintGL()
             QOpenGLVertexArrayObject::Binder bind(&c->vao);
             gl->glDrawArrays(GL_LINE_STRIP, 0, c->points);
         }
-    }
-    if (visible_[processing::MATH_TRACE] && math_.points) {
-        program_->setUniformValue(colorLocation_, colors_[processing::MATH_TRACE]);
-        QOpenGLVertexArrayObject::Binder bind(&math_.vao);
-        gl->glDrawArrays(GL_LINE_STRIP, 0, math_.points);
     }
     drawCursors();
     if (zoomed_)

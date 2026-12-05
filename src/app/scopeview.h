@@ -36,7 +36,8 @@ public:
     // Voltage traces, spectrum traces (empty when a spectrum is not shown)
     // and the math trace (empty when off).
     void showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces,
-                    const std::array<processing::Trace, h6xx4::CHANNELS> &spectra, const processing::Trace &math);
+                    const std::array<processing::Trace, processing::TRACE_COUNT> &spectra,
+                    const processing::Trace &math);
     // channel: 0..3, or processing::MATH_TRACE for the math channel (also
     // in setChannelVisible()).
     void setChannelColor(int channel, const QColor &color);
@@ -95,18 +96,16 @@ private:
     QOpenGLVertexArrayObject gridVao_[GRID_ITEMS];
     int gridCounts_[GRID_ITEMS] = {};
 
-    std::array<processing::Trace, h6xx4::CHANNELS> pendingTraces_;
-    std::array<processing::Trace, h6xx4::CHANNELS> pendingSpectra_;
-    processing::Trace pendingMath_;
+    std::array<processing::Trace, processing::TRACE_COUNT> pendingTraces_; // the math trace last
+    std::array<processing::Trace, processing::TRACE_COUNT> pendingSpectra_;
     bool tracesPending_ = false;
-    std::array<ChannelBuffer, h6xx4::CHANNELS> channels_;
-    std::array<ChannelBuffer, h6xx4::CHANNELS> spectra_;
-    ChannelBuffer math_;
+    std::array<ChannelBuffer, processing::TRACE_COUNT> channels_;
+    std::array<ChannelBuffer, processing::TRACE_COUNT> spectra_;
     ChannelBuffer reference_;
     processing::Trace pendingReference_;
     bool referencePending_ = false;
-    std::array<QColor, h6xx4::CHANNELS + 1> colors_;
-    std::array<bool, h6xx4::CHANNELS + 1> visible_{true, true, true, true, false};
+    std::array<QColor, processing::TRACE_COUNT> colors_;
+    std::array<bool, processing::TRACE_COUNT> visible_{true, true, true, true, false};
 
     static constexpr int NO_MARKER = -1;
     static constexpr double MIN_ZOOM_WIDTH = 1e-3; // divisions; coinciding markers do not divide by zero

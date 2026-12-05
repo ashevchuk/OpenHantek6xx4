@@ -423,8 +423,8 @@ SpectrumDock::SpectrumDock(SettingsModel *model, QWidget *parent)
     setObjectName("spectrumDock");
     auto *layout = new QFormLayout;
     auto *channels = new QHBoxLayout;
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
-        shown_[ch] = new QCheckBox(tr("CH%1").arg(ch + 1));
+    for (int ch = 0; ch < processing::TRACE_COUNT; ch++) {
+        shown_[ch] = new QCheckBox(ch == processing::MATH_TRACE ? tr("M") : tr("CH%1").arg(ch + 1));
         channels->addWidget(shown_[ch]);
         connect(shown_[ch], &QCheckBox::toggled, this,
                 [this, ch](bool on) { model_->edit([&](ScopeSettings &s) { s.spectrum[ch] = on; }); });
@@ -438,7 +438,8 @@ SpectrumDock::SpectrumDock(SettingsModel *model, QWidget *parent)
     dbPerDiv_ = new QComboBox;
     for (int db : {1, 2, 5, 10, 20, 50})
         dbPerDiv_->addItem(tr("%1 dB/div").arg(db), db);
-    dbPerDiv_->setToolTip(tr("0 dBV (1 V rms) is at the top of the screen"));
+    dbPerDiv_->setToolTip(tr("0 dBV (1 V rms) starts at the top of the screen; drag SP1..SP4 and SPM on the left "
+                             "of the screen to move a spectrum up or down"));
     layout->addRow(tr("Scale"), dbPerDiv_);
     hzPerDiv_ = new QComboBox;
     hzPerDiv_->setToolTip(tr("Frequency per division, from 0 Hz at the left edge"));
@@ -465,10 +466,10 @@ void SpectrumDock::updateFromModel()
 {
     const auto &s = model_->scope();
     QSignalBlocker b1(window_), b2(dbPerDiv_), b3(hzPerDiv_);
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
+    for (int ch = 0; ch < processing::TRACE_COUNT; ch++) {
         QSignalBlocker b(shown_[ch]);
         shown_[ch]->setChecked(s.spectrum[ch]);
-        shown_[ch]->setEnabled(s.channels[ch].enabled);
+        shown_[ch]->setEnabled(ch == processing::MATH_TRACE ? s.math.enabled : s.channels[ch].enabled);
     }
     window_->setCurrentIndex(int(s.window_function));
     dbPerDiv_->setCurrentIndex(dbPerDiv_->findData(s.spectrum_db_per_div));
@@ -742,9 +743,11 @@ CursorDock::CursorDock(SettingsModel *model, QWidget *parent) : QDockWidget(tr("
     for (int index = 0; index < CURSOR_COUNT; index++) {
         Row &r = rows_[index];
         int ch = cursorChannel(index);
+        const QString trace = ch == MATH_TRACE ? tr("M") : QString::number(ch + 1);
         QString name = index == MARKERS        ? tr("Markers")
-                       : isSpectrumCursor(index) ? tr("SP%1").arg(ch + 1)
-                                                 : tr("CH%1").arg(ch + 1);
+                       : isSpectrumCursor(index) ? tr("SP%1").arg(trace)
+                       : ch == MATH_TRACE        ? tr("M")
+                                                 : tr("CH%1").arg(trace);
         r.selected = new QRadioButton(name);
         r.selected->setToolTip(tr("Move this cursor with the mouse on the screen"));
         group->addButton(r.selected, index);
@@ -815,7 +818,8 @@ bool CursorDock::cursorAvailable(int index) const
         return true;
     int ch = processing::cursorChannel(index);
     const auto &s = model_->scope();
-    return s.channels[ch].enabled && (!processing::isSpectrumCursor(index) || s.spectrum[ch]);
+    bool enabled = ch == processing::MATH_TRACE ? s.math.enabled : s.channels[ch].enabled;
+    return enabled && (!processing::isSpectrumCursor(index) || s.spectrum[ch]);
 }
 
 void CursorDock::updateColors()
@@ -863,9 +867,14 @@ void CursorDock::updateReadouts()
         if (scales_[index].valid && cursorAvailable(index)) {
             auto m = processing::cursorReadout(c, scales_[index]);
             bool spectrum = processing::isSpectrumCursor(index);
+            // The math channel in its own unit; levels are dBV only of volts.
+            const QString unit = processing::cursorChannel(index) == processing::MATH_TRACE
+                                     ? QString::fromUtf8(processing::mathUnit(model_->scope().math.operation))
+                                     : QStringLiteral("V");
+            const QString levelUnit = unit == QStringLiteral("V") ? unit : QString();
             auto x = [spectrum](double v) { return spectrum ? siFormat(v, "Hz", 4) : siFormat(v, "s", 4); };
-            auto y = [spectrum](double v) {
-                return spectrum ? QStringLiteral("%1 dB").arg(v, 0, 'f', 1) : siFormat(v, "V", 4);
+            auto y = [spectrum, &unit](double v) {
+                return spectrum ? QStringLiteral("%1 dB").arg(v, 0, 'f', 1) : siFormat(v, unit, 4);
             };
             if (processing::measuresX(c.shape)) {
                 text[Dx] = x(m.dx);
@@ -876,8 +885,8 @@ void CursorDock::updateReadouts()
             }
             if (processing::measuresY(c.shape)) {
                 text[Dy] = y(m.dy);
-                text[Y1] = y(m.y[0]) + (spectrum ? QStringLiteral("V") : QString());
-                text[Y2] = y(m.y[1]) + (spectrum ? QStringLiteral("V") : QString());
+                text[Y1] = y(m.y[0]) + (spectrum ? levelUnit : QString());
+                text[Y2] = y(m.y[1]) + (spectrum ? levelUnit : QString());
             }
         }
         for (int i = 0; i < Readouts; i++)

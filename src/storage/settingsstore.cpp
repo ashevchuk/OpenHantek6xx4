@@ -59,14 +59,21 @@ QString channelGroup(int ch)
     return QStringLiteral("channel%1").arg(ch + 1);
 }
 
-// Groups: "markers", "cursor1".."cursor4", "spectrumCursor1".."spectrumCursor4".
+// Groups: "markers", "cursor1".."cursor4", "cursorMath", "spectrumCursor1"..
+// "spectrumCursor4", "spectrumCursorMath".
 QString cursorGroup(int index)
 {
     if (index == processing::MARKERS)
         return QStringLiteral("markers");
-    int ch = processing::cursorChannel(index) + 1;
-    return processing::isSpectrumCursor(index) ? QStringLiteral("spectrumCursor%1").arg(ch)
-                                               : QStringLiteral("cursor%1").arg(ch);
+    int ch = processing::cursorChannel(index);
+    QString trace = ch == processing::MATH_TRACE ? QStringLiteral("Math") : QString::number(ch + 1);
+    return processing::isSpectrumCursor(index) ? QStringLiteral("spectrumCursor%1").arg(trace)
+                                               : QStringLiteral("cursor%1").arg(trace);
+}
+
+double loadSpectrumZero(const QVariant &value)
+{
+    return std::clamp(value.toDouble(), -processing::DIVS_VOLTAGE / 2, processing::DIVS_VOLTAGE / 2);
 }
 
 template <class Store>
@@ -88,6 +95,7 @@ processing::ScopeSettings loadScope(Store &store)
         c.bandwidth_limit = g.value("bandwidthLimit", c.bandwidth_limit).toBool();
         c.invert = g.value("invert", c.invert).toBool();
         s.spectrum[ch] = g.value("spectrum", false).toBool();
+        s.spectrum_zero_divs[ch] = loadSpectrumZero(g.value("spectrumZero", s.spectrum_zero_divs[ch]));
     }
     auto h = group(store, "horizontal");
     s.timebase = indexOrDefault(h6xx4::TIMEBASE_NAMES, h.value("timebase"), s.timebase);
@@ -141,6 +149,9 @@ processing::ScopeSettings loadScope(Store &store)
         s.math.scale = scale;
     s.math.zero_divs = std::clamp(m.value("zero", s.math.zero_divs).toDouble(), -processing::DIVS_VOLTAGE / 2,
                                   processing::DIVS_VOLTAGE / 2);
+    s.spectrum[processing::MATH_TRACE] = m.value("spectrum", false).toBool();
+    s.spectrum_zero_divs[processing::MATH_TRACE] =
+        loadSpectrumZero(m.value("spectrumZero", s.spectrum_zero_divs[processing::MATH_TRACE]));
     return s;
 }
 
@@ -159,6 +170,7 @@ void saveScope(Store &store, const processing::ScopeSettings &s)
         g.setValue("bandwidthLimit", c.bandwidth_limit);
         g.setValue("invert", c.invert);
         g.setValue("spectrum", s.spectrum[ch]);
+        g.setValue("spectrumZero", s.spectrum_zero_divs[ch]);
     }
     auto h = group(store, "horizontal");
     h.setValue("timebase", QString::fromUtf8(h6xx4::TIMEBASE_NAMES[s.timebase].data()));
@@ -185,6 +197,8 @@ void saveScope(Store &store, const processing::ScopeSettings &s)
     m.setValue("operation", processing::mathOperationName(s.math.operation));
     m.setValue("scale", s.math.scale);
     m.setValue("zero", s.math.zero_divs);
+    m.setValue("spectrum", s.spectrum[processing::MATH_TRACE]);
+    m.setValue("spectrumZero", s.spectrum_zero_divs[processing::MATH_TRACE]);
     auto sp = group(store, "spectrum");
     sp.setValue("dbPerDiv", s.spectrum_db_per_div);
     sp.setValue("hzPerDiv", s.spectrum_hz_per_div);

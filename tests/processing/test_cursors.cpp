@@ -108,16 +108,48 @@ int main()
     scale = spectrumScale(m, 20, 0);
     check(near(scale.x_per_div, 62500), "full spectrum: half the sample rate over the width");
     check(!spectrumScale(Measurements{}, 20, 0).valid, "no spectrum, no scale");
+    // A spectrum moved down: 0 dBV 1.5 divisions above the centre.
+    scale = spectrumScale(m, 20, 1000, 1.5);
+    c.y = {1.5, 0.5};
+    r = cursorReadout(c, scale);
+    check(near(scale.y_zero, 1.5) && near(r.y[0], 0) && near(r.y[1], -20), "levels of a moved spectrum");
 
     // All cursors of a frame: CH4 only, its spectrum shown.
-    std::array<Measurements, h6xx4::CHANNELS> all{};
+    std::array<Measurements, TRACE_COUNT> all{};
     all[3] = m;
-    auto scales = cursorScales(f, {200, 0.5, false}, {1, 1, 1, 10}, all, {false, false, false, true}, 20, 1000);
+    ScopeSettings settings;
+    settings.channels[3].probe = 10;
+    settings.spectrum[3] = true;
+    settings.spectrum_db_per_div = 20;
+    settings.spectrum_hz_per_div = 1000;
+    auto scales = cursorScales(f, {200, 0.5, false}, settings, all);
     check(!scales[voltageCursor(0)].valid && scales[voltageCursor(3)].valid, "voltage scales of enabled channels");
     check(scales[spectrumCursor(3)].valid && !scales[spectrumCursor(0)].valid, "spectrum scales of shown spectra");
     check(scales[MARKERS].valid && near(scales[MARKERS].x_per_div, 200e-6), "markers take the time scale");
     check(cursorChannel(voltageCursor(2)) == 2 && cursorChannel(spectrumCursor(2)) == 2, "cursor channels");
     check(!isSpectrumCursor(voltageCursor(3)) && isSpectrumCursor(spectrumCursor(0)), "spectrum cursors");
+    check(cursorChannel(voltageCursor(MATH_TRACE)) == MATH_TRACE && cursorChannel(spectrumCursor(MATH_TRACE)) == MATH_TRACE
+              && !isSpectrumCursor(voltageCursor(MATH_TRACE)) && isSpectrumCursor(spectrumCursor(MATH_TRACE))
+              && CURSOR_COUNT == 11,
+          "math cursors");
+    check(!scales[voltageCursor(MATH_TRACE)].valid && !scales[spectrumCursor(MATH_TRACE)].valid,
+          "no math scales while the math channel is off");
+
+    // The math channel: the channels' time scale, its own vertical scale,
+    // its spectrum where it was moved.
+    all[MATH_TRACE] = m;
+    all[MATH_TRACE].valid = true;
+    settings.math = {true, 3, 0, MathOperation::Multiply, 0.5, 1.0};
+    settings.spectrum[MATH_TRACE] = true;
+    settings.spectrum_zero_divs[MATH_TRACE] = -2;
+    scales = cursorScales(f, {200, 0.5, false}, settings, all);
+    const auto &math = scales[voltageCursor(MATH_TRACE)];
+    check(math.valid && near(math.x_per_div, scales[MARKERS].x_per_div) && near(math.x_zero, scales[MARKERS].x_zero)
+              && near(math.y_per_div, 0.5) && near(math.y_zero, 1.0),
+          "math cursor scale");
+    check(scales[spectrumCursor(MATH_TRACE)].valid && near(scales[spectrumCursor(MATH_TRACE)].y_zero, -2)
+              && near(scales[spectrumCursor(3)].y_zero, 4),
+          "math spectrum scale, each spectrum at its own position");
     auto d = defaultCursors();
     check(d[MARKERS].shape == CursorShape::Time && near(d[MARKERS].x[0], -5) && near(d[MARKERS].x[1], 5),
           "markers start at the screen edges");

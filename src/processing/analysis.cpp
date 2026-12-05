@@ -457,7 +457,7 @@ Measurements Analyzer::analyzeValues(const h6xx4::Frame &frame, const std::vecto
     return m;
 }
 
-Trace spectrumTrace(const Measurements &m, double db_per_div, double hz_per_div)
+Trace spectrumTrace(const Measurements &m, double db_per_div, double hz_per_div, double zero_divs)
 {
     Trace t;
     size_t n = m.spectrum.size();
@@ -469,7 +469,7 @@ Trace spectrumTrace(const Measurements &m, double db_per_div, double hz_per_div)
     t.reserve(2 * n);
     for (size_t i = 0; i < n; i++) {
         t.push_back(float(-DIVS_TIME / 2 + i * dx));
-        double y = DIVS_VOLTAGE / 2 + m.spectrum[i] / db_per_div;
+        double y = zero_divs + m.spectrum[i] / db_per_div;
         t.push_back(float(std::max(y, -DIVS_VOLTAGE / 2)));
     }
     return t;

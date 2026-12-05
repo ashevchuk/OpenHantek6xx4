@@ -89,6 +89,8 @@ FrameFile sample()
     f.settings.spectrum_hz_per_div = 2000;
     f.settings.window_function = processing::WindowFunction::Blackman;
     f.settings.math = {true, 3, 0, processing::MathOperation::Divide, 0.2, -1.5};
+    f.settings.spectrum[processing::MATH_TRACE] = true;
+    f.settings.spectrum_zero_divs = {4, 3, 2, -1.25, 0.5};
     f.serial = "64D00335";
     f.fpgaVersion = 0xd001;
     f.pcbVersion = "V1.06";
@@ -112,7 +114,8 @@ bool sameSettings(const processing::ScopeSettings &a, const processing::ScopeSet
            && a.pulse_width == b.pulse_width && a.pulse_condition == b.pulse_condition
            && a.pulse_positive == b.pulse_positive
            && a.spectrum_db_per_div == b.spectrum_db_per_div && a.spectrum_hz_per_div == b.spectrum_hz_per_div
-           && a.window_function == b.window_function && a.math == b.math;
+           && a.window_function == b.window_function && a.math == b.math && a.spectrum == b.spectrum
+           && a.spectrum_zero_divs == b.spectrum_zero_divs;
 }
 
 bool sameDeviceSettings(const h6xx4::Settings &a, const h6xx4::Settings &b)

@@ -229,7 +229,7 @@ void MainWindow::reanalyseStoppedFrame()
     if (s.spectrum == now.spectrum && s.window_function == now.window_function
         && s.spectrum_db_per_div == now.spectrum_db_per_div && s.spectrum_hz_per_div == now.spectrum_hz_per_div
         && s.view_offset == now.view_offset && s.interpolation == now.interpolation && sameInversion(s, now)
-        && s.math == now.math)
+        && s.math == now.math && s.spectrum_zero_divs == now.spectrum_zero_divs)
         return;
     for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
         s.channels[ch].invert = now.channels[ch].invert;
@@ -237,6 +237,7 @@ void MainWindow::reanalyseStoppedFrame()
     s.interpolation = now.interpolation;
     s.math = now.math;
     s.spectrum = now.spectrum;
+    s.spectrum_zero_divs = now.spectrum_zero_divs;
     s.window_function = now.window_function;
     s.spectrum_db_per_div = now.spectrum_db_per_div;
     s.spectrum_hz_per_div = now.spectrum_hz_per_div;

@@ -192,6 +192,12 @@ int main()
     near(zoomed[2 * size_t(std::lround(binsPer2k))], -5 + std::lround(binsPer2k) * m.spectrum_interval / 1000, 1e-4,
          "spectrum x scale in Hz per division");
     check(zoomed.size() / 2 <= size_t(10000 / m.spectrum_interval) + 2, "zoomed spectrum stops after the right edge");
+    // Moved down by 3 divisions: every level 3 divisions lower, the floor at the screen bottom.
+    auto moved = spectrumTrace(m, 20, 0, 1.0);
+    bool lower = moved.size() == t.size();
+    for (size_t k = 1; lower && k < t.size(); k += 2)
+        lower = std::fabs(moved[k] - std::max(t[k] - 3.0f, -4.0f)) < 1e-5f;
+    check(lower, "a spectrum with 0 dBV at 1 division lies 3 divisions lower");
 
     std::printf("analysis tests: %d failures\n", failures);
     return failures ? 1 : 0;

@@ -44,7 +44,7 @@ CursorScale voltageScale(const h6xx4::Frame &frame, const ScreenWindow &window, 
     return s;
 }
 
-CursorScale spectrumScale(const Measurements &m, double db_per_div, double hz_per_div)
+CursorScale spectrumScale(const Measurements &m, double db_per_div, double hz_per_div, double zero_divs)
 {
     CursorScale s;
     size_t n = m.spectrum.size();
@@ -54,24 +54,29 @@ CursorScale spectrumScale(const Measurements &m, double db_per_div, double hz_pe
     s.x_per_div = hz_per_div > 0 ? hz_per_div : m.spectrum_interval * double(n - 1) / DIVS_TIME;
     s.x_zero = -DIVS_TIME / 2;
     s.y_per_div = db_per_div;
-    s.y_zero = DIVS_VOLTAGE / 2;
+    s.y_zero = zero_divs;
     return s;
 }
 
-CursorScales cursorScales(const h6xx4::Frame &frame, const ScreenWindow &window,
-                          const std::array<double, h6xx4::CHANNELS> &probe,
-                          const std::array<Measurements, h6xx4::CHANNELS> &measurements,
-                          const std::array<bool, h6xx4::CHANNELS> &spectrum, double db_per_div, double hz_per_div)
+CursorScales cursorScales(const h6xx4::Frame &frame, const ScreenWindow &window, const ScopeSettings &settings,
+                          const std::array<Measurements, TRACE_COUNT> &measurements)
 {
     CursorScales s;
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++) {
-        s[voltageCursor(ch)] = voltageScale(frame, window, ch, probe[ch]);
-        if (spectrum[ch])
-            s[spectrumCursor(ch)] = spectrumScale(measurements[ch], db_per_div, hz_per_div);
-    }
+    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
+        s[voltageCursor(ch)] = voltageScale(frame, window, ch, settings.signed_probe(ch));
     for (int ch = h6xx4::CHANNELS - 1; ch >= 0; ch--)
         if (s[voltageCursor(ch)].valid)
             s[MARKERS] = s[voltageCursor(ch)];
+    if (measurements[MATH_TRACE].valid && s[MARKERS].valid) {
+        CursorScale &m = s[voltageCursor(MATH_TRACE)];
+        m = s[MARKERS];
+        m.y_per_div = settings.math.scale;
+        m.y_zero = settings.math.zero_divs;
+    }
+    for (int t = 0; t < TRACE_COUNT; t++)
+        if (settings.spectrum[t])
+            s[spectrumCursor(t)] = spectrumScale(measurements[t], settings.spectrum_db_per_div,
+                                                 settings.spectrum_hz_per_div, settings.spectrum_zero_divs[t]);
     return s;
 }
 

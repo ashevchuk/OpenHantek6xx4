@@ -47,7 +47,11 @@ struct ScopeSettings {
     int trigger_position = 50; // percent of the record before the trigger
     Sweep sweep = Sweep::Auto;
 
-    std::array<bool, h6xx4::CHANNELS> spectrum{}; // show the channel's spectrum
+    // Per trace, the math channel's last: whether its spectrum is shown and
+    // where its 0 dBV is, in divisions from the centre.
+    std::array<bool, TRACE_COUNT> spectrum{};
+    std::array<double, TRACE_COUNT> spectrum_zero_divs = {DIVS_VOLTAGE / 2, DIVS_VOLTAGE / 2, DIVS_VOLTAGE / 2,
+                                                          DIVS_VOLTAGE / 2, DIVS_VOLTAGE / 2};
     double spectrum_db_per_div = 20;
     double spectrum_hz_per_div = 0; // 0: the full range up to half the sample rate
     WindowFunction window_function = WindowFunction::Hamming;

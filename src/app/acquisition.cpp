@@ -184,12 +184,6 @@ std::shared_ptr<Acquired> analyse(h6xx4::Frame frame, const processing::ScopeSet
     a->traces = processing::traces(frame, a->window, settings.interpolation);
     auto in = settings.analysis_input(frame.sample_rate);
     a->measurements = analyzer.analyze(frame, in);
-    for (int ch = 0; ch < h6xx4::CHANNELS; ch++)
-        if (settings.spectrum[ch])
-            a->spectrumTraces[ch] = processing::spectrumTrace(a->measurements[ch], settings.spectrum_db_per_div,
-                                                                  settings.spectrum_hz_per_div);
-    a->cursorScales = processing::cursorScales(frame, a->window, in.probe, a->measurements, settings.spectrum,
-                                               settings.spectrum_db_per_div, settings.spectrum_hz_per_div);
     const auto math = settings.math_values(frame);
     if (!math.empty()) {
         a->mathTrace = processing::valueTrace(frame, math, settings.math.scale, settings.math.zero_divs, a->window,
@@ -198,6 +192,14 @@ std::shared_ptr<Acquired> analyse(h6xx4::Frame frame, const processing::ScopeSet
         a->mathMeasurements.clipped = a->measurements[settings.math.source_a].clipped
                                       || a->measurements[settings.math.source_b].clipped;
     }
+    std::array<processing::Measurements, processing::TRACE_COUNT> all;
+    std::copy(a->measurements.begin(), a->measurements.end(), all.begin());
+    all[processing::MATH_TRACE] = a->mathMeasurements;
+    for (int t = 0; t < processing::TRACE_COUNT; t++)
+        if (settings.spectrum[t])
+            a->spectrumTraces[t] = processing::spectrumTrace(all[t], settings.spectrum_db_per_div,
+                                                             settings.spectrum_hz_per_div, settings.spectrum_zero_divs[t]);
+    a->cursorScales = processing::cursorScales(frame, a->window, settings, all);
     a->frame = std::move(frame);
     return a;
 }

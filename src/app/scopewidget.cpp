@@ -35,6 +35,14 @@ double viewShift(const processing::ScopeSettings &s)
 }
 
 const QColor REFERENCE_LABEL_COLOR(0xa0, 0xa0, 0xa0); // as ScopeView draws the reference
+constexpr int SPECTRUM_DARKER = 150; // as ScopeView draws the spectra
+
+// Zero slider handles: the traces' 0 V (indices 0..MATH_TRACE), then
+// their spectra's 0 dBV.
+constexpr int spectrumHandle(int trace)
+{
+    return processing::TRACE_COUNT + trace;
+}
 
 // Grid rows: the record overview, the trigger position slider, the main
 // screen with the sliders around it, the marker slider, the labels, the
@@ -111,6 +119,12 @@ ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent
     zeroSlider_->addSlider(tr("M"), processing::MATH_TRACE);
     zeroSlider_->setLimits(processing::MATH_TRACE, -HALF_HEIGHT, HALF_HEIGHT);
     zeroSlider_->setStep(processing::MATH_TRACE, CODE_STEP);
+    for (int t = 0; t < processing::TRACE_COUNT; t++) {
+        int handle = spectrumHandle(t);
+        zeroSlider_->addSlider(t == processing::MATH_TRACE ? tr("SPM") : tr("SP%1").arg(t + 1), handle);
+        zeroSlider_->setLimits(handle, -HALF_HEIGHT, HALF_HEIGHT);
+        zeroSlider_->setStep(handle, CODE_STEP);
+    }
     triggerPositionSlider_ = new LevelSlider(Qt::DownArrow);
     triggerPositionSlider_->setToolTip(tr("Trigger position, drag the arrow left or right"));
     triggerPositionSlider_->addSlider();
@@ -150,7 +164,9 @@ ScopeWidget::ScopeWidget(SettingsModel *model, QWidget *parent) : QWidget(parent
 
     connect(zeroSlider_, &LevelSlider::valueChanged, this, [this](int ch, double value) {
         model_->edit([&](processing::ScopeSettings &s) {
-            if (ch == processing::MATH_TRACE)
+            if (ch >= spectrumHandle(0))
+                s.spectrum_zero_divs[ch - spectrumHandle(0)] = value;
+            else if (ch == processing::MATH_TRACE)
                 s.math.zero_divs = value;
             else
                 s.set_zero_divs(ch, value);
@@ -212,7 +228,7 @@ void ScopeWidget::updateCursors()
 }
 
 void ScopeWidget::showTraces(const std::array<processing::Trace, h6xx4::CHANNELS> &traces,
-                             const std::array<processing::Trace, h6xx4::CHANNELS> &spectra,
+                             const std::array<processing::Trace, processing::TRACE_COUNT> &spectra,
                              const processing::Trace &math, const processing::CursorScale &timeScale)
 {
     view_->showTraces(traces, spectra, math);
@@ -287,6 +303,7 @@ void ScopeWidget::updateColors()
         view_->setChannelColor(ch, c);
         zoomView_->setChannelColor(ch, c);
         zeroSlider_->setColor(unsigned(ch), c);
+        zeroSlider_->setColor(unsigned(spectrumHandle(ch)), c.darker(SPECTRUM_DARKER));
         if (ch < h6xx4::CHANNELS)
             triggerLevelSlider_->setColor(unsigned(ch), c);
     }
@@ -308,6 +325,11 @@ void ScopeWidget::updateFromModel()
     }
     zeroSlider_->setIndexVisible(processing::MATH_TRACE, s.math.enabled);
     zeroSlider_->setValue(processing::MATH_TRACE, s.math.zero_divs);
+    for (int t = 0; t < processing::TRACE_COUNT; t++) {
+        bool enabled = t == processing::MATH_TRACE ? s.math.enabled : s.channels[t].enabled;
+        zeroSlider_->setIndexVisible(unsigned(spectrumHandle(t)), enabled && s.spectrum[t]);
+        zeroSlider_->setValue(spectrumHandle(t), s.spectrum_zero_divs[t]);
+    }
     view_->setChannelVisible(processing::MATH_TRACE, s.math.enabled);
     zoomView_->setChannelVisible(processing::MATH_TRACE, s.math.enabled);
     triggerLevelSlider_->setValue(s.trigger_source, s.trigger_divs());
