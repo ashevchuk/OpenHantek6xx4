@@ -18,10 +18,17 @@ cases=$(mktemp)
 trap 'rm -f "$cases"' EXIT
 python3 -B "$HL/driver-tests/gen_cases.py" > "$cases"
 grep -q '^V ' "$cases" || { echo "gen_cases.py produced no vectors" >&2; exit 1; }
-cp "$cases" "$HERE/data/cases.txt"
+cat "$cases" > "$HERE/data/cases.txt"
+
+replay_dir=$(mktemp -d)
+trap 'rm -f "$cases"; rm -rf "$replay_dir"' EXIT
+python3 -B "$HERE/tools/gen_replay.py" "$HL" > "$replay_dir/replay.txt"
+grep -q '^V ' "$replay_dir/replay.txt" || { echo "gen_replay.py produced no vectors" >&2; exit 1; }
+tar -C "$replay_dir" -cJf "$HERE/data/replay.tar.xz" replay.txt
 
 {
 	echo "reference/protocol.{c,h}: libsigrok $(git -C "$LS" rev-parse --short HEAD) ($(git -C "$LS" rev-parse --abbrev-ref HEAD)), protocol.c cut before '$MARKER'"
 	echo "data/cases.txt: hantek6254-linux $(git -C "$HL" rev-parse --short HEAD), driver-tests/gen_cases.py"
+	echo "data/replay.tar.xz: hantek6254-linux $(git -C "$HL" rev-parse --short HEAD), tests/tools/gen_replay.py"
 } > "$HERE/SOURCE"
 cat "$HERE/SOURCE"

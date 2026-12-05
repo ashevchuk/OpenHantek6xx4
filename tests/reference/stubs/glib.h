@@ -2,6 +2,7 @@
 #ifndef H6XX4_TEST_GLIB_STUB_H
 #define H6XX4_TEST_GLIB_STUB_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 typedef int gboolean;

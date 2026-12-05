@@ -14,3 +14,20 @@ target_link_libraries(h6xx4_reference PRIVATE m)
 add_executable(test_differential protocol/test_differential.cpp)
 target_link_libraries(test_differential PRIVATE h6xx4 h6xx4_reference)
 add_test(NAME protocol_differential COMMAND test_differential)
+
+# Recorded SDK traffic, kept compressed in the repository.
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/replay.txt
+    COMMAND ${CMAKE_COMMAND} -E tar xJf ${CMAKE_CURRENT_SOURCE_DIR}/data/replay.tar.xz
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/data/replay.tar.xz
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+add_custom_target(replay_data ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/replay.txt)
+
+add_executable(test_replay device/test_replay.cpp)
+target_link_libraries(test_replay PRIVATE h6xx4)
+add_dependencies(test_replay replay_data)
+add_test(NAME device_replay COMMAND test_replay ${CMAKE_CURRENT_BINARY_DIR}/replay.txt)
+
+add_executable(test_layout device/test_layout.cpp)
+target_link_libraries(test_layout PRIVATE h6xx4)
+add_test(NAME device_layout COMMAND test_layout)

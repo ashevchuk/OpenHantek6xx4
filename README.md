@@ -19,11 +19,30 @@ ctest --test-dir build
 
 ## Tests
 
-`ctest` runs the protocol tests: `protocol_cases` replays the recorded
-vendor SDK traffic in `tests/data/cases.txt`, and `protocol_differential`
-compares the C++ protocol layer with the C original of the libsigrok
-driver (`tests/reference`) on generated settings. `tests/SOURCE` names the
-commits both were taken from; `tests/update-reference.sh` refreshes them.
+`ctest` runs:
+- `protocol_cases`: the command encoding against the recorded vendor SDK
+  traffic in `tests/data/cases.txt`;
+- `protocol_differential`: the C++ protocol layer against the C original
+  of the libsigrok driver (`tests/reference`) on generated settings;
+- `device_replay`: the whole transfer sequence of `Device` (open,
+  configure, capture, roll) against the recorded SDK traffic in
+  `tests/data/replay.tar.xz`, including the samples read;
+- `device_layout`: the buffer layout for every channel mask.
+
+`tests/SOURCE` names the commits the test data was taken from;
+`tests/update-reference.sh` refreshes it.
+
+## Command-line tool
+
+`h6xx4-cli` drives the device without the GUI, for hardware tests; its
+options and CSV output match the `hantek6254` tool of hantek6254-linux:
+
+```
+h6xx4-cli info
+h6xx4-cli capture -o ch4.csv --channels 4 --probe 10 --vdiv 100mV --zero 64 \
+    --timebase 200us --trigger-source 4 --trigger-level 1.0 --sweep normal
+h6xx4-cli roll -o roll.csv --duration 10 --channels 1,4 --timebase 500ms
+```
 
 ## USB access
 
