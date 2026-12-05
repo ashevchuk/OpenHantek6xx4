@@ -14,6 +14,7 @@ class Acquisition;
 struct Acquired;
 class CursorDock;
 class DecodedDock;
+class DecodeWorker;
 class MeasurementsDock;
 class RecorderDock;
 class QAction;
@@ -33,6 +34,8 @@ private:
     // MEASUREMENT_INTERVAL_MS unless now.
     void showFrame(const std::shared_ptr<const Acquired> &a, bool measurementsNow);
     void showStoppedFrame();
+    // A result of the decode worker, for the frame on screen.
+    void showDecoded();
     void openFrame();
     // Frame number of count of an open recording, shown with the display
     // settings of now; the device settings follow the frame's.
@@ -59,6 +62,8 @@ private:
     CursorDock *cursors_;
     RecorderDock *recorder_;
     DecodedDock *decoded_;
+    DecodeWorker *decodeWorker_;
+    QElapsedTimer decodedTableTimer_;
     QElapsedTimer measurementTimer_;
     QAction *runAction_;
     QLabel *deviceLabel_;

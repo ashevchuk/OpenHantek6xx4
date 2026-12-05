@@ -5,6 +5,7 @@
 #include "acquisition.h"
 #include "calibrationwizard.h"
 #include "decodedocks.h"
+#include "decodeworker.h"
 #include "docks.h"
 #include "format.h"
 #include "recorderdock.h"
@@ -49,6 +50,10 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *
     cursors_ = docks.cursors;
     recorder_ = docks.recorder;
     decoded_ = docks.decoded;
+    decodeWorker_ = new DecodeWorker(this);
+    connect(decodeWorker_, &DecodeWorker::decoded, this, &MainWindow::showDecoded);
+    decodeWorker_->start();
+    decodedTableTimer_.start();
     measurementTimer_.start();
 
     auto *fileToolbar = addToolBar(tr("File"));
@@ -197,6 +202,20 @@ void MainWindow::setRunning(bool running)
         showStoppedFrame();
 }
 
+void MainWindow::showDecoded()
+{
+    auto d = decodeWorker_->takeResult();
+    // A late result after decoding was turned off is not shown.
+    if (!d || !shown_ || shown_->settings.decode.protocol.empty()
+        || shown_->settings.format != processing::DisplayFormat::YT)
+        return;
+    scope_->showDecoded(true, d->rows, d->annotations, d->x0, d->dx, d->error);
+    if (!runAction_->isChecked() || decodedTableTimer_.elapsed() >= MEASUREMENT_INTERVAL_MS) {
+        decodedTableTimer_.restart();
+        decoded_->showAnnotations(d->rows, d->annotations, d->sampleRate, d->triggerIndex);
+    }
+}
+
 // While running, measurements and decoded tables follow the frames at most
 // every MEASUREMENT_INTERVAL_MS; once stopped they show the frame on screen.
 void MainWindow::showStoppedFrame()
@@ -281,16 +300,16 @@ void MainWindow::showFrame(const std::shared_ptr<const Acquired> &a, bool measur
     scope_->showTraces(a->traces, a->spectrumTraces, a->mathTrace, a->xyTrace, a->cursorScales[processing::MARKERS]);
     showRecord(*a);
     scope_->showLabels(a->settings, a->frame.sample_rate);
-    scope_->showDecoded(!a->settings.decode.protocol.empty() && a->settings.format == processing::DisplayFormat::YT,
-                        a->decodeRows, a->annotations, a->decodeX0, a->decodeDx, a->decodeError);
+    if (!a->settings.decode.protocol.empty() && a->settings.format == processing::DisplayFormat::YT) {
+        decodeWorker_->request(a);
+    } else {
+        scope_->showDecoded(false, {}, {}, 0, 0, {});
+        decoded_->showAnnotations({}, {}, 0, 0);
+    }
     cursors_->showScales(a->cursorScales);
     if (measurementsNow || measurementTimer_.elapsed() >= MEASUREMENT_INTERVAL_MS) {
         measurementTimer_.restart();
         measurements_->showMeasurements(a->measurements, a->mathMeasurements, a->settings.math.operation);
-        const auto &f = a->frame;
-        decoded_->showAnnotations(
-            a->decodeRows, a->annotations, f.sample_rate,
-            double(processing::trigger_index(f.settings.depth, f.settings.trigger_position, f.sample_rate)));
     }
 }
 

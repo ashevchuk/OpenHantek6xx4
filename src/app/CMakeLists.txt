@@ -4,6 +4,7 @@ qt_add_executable(openhantek6xx4
     acquisition.cpp
     calibrationwizard.cpp
     decodedocks.cpp
+    decodeworker.cpp
     docks.cpp
     format.cpp
     main.cpp
