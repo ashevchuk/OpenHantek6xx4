@@ -1,0 +1,2 @@
+reference/protocol.{c,h}: libsigrok 774f56c2 (hantek-6xx4), protocol.c cut before '#define USB_TIMEOUT_MS'
+data/cases.txt: hantek6254-linux c6bad74, driver-tests/gen_cases.py

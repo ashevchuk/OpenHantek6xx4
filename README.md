@@ -17,6 +17,14 @@ cmake --build build
 ctest --test-dir build
 ```
 
+## Tests
+
+`ctest` runs the protocol tests: `protocol_cases` replays the recorded
+vendor SDK traffic in `tests/data/cases.txt`, and `protocol_differential`
+compares the C++ protocol layer with the C original of the libsigrok
+driver (`tests/reference`) on generated settings. `tests/SOURCE` names the
+commits both were taken from; `tests/update-reference.sh` refreshes them.
+
 ## USB access
 
 Install the udev rule so the device is accessible without root:
