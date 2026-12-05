@@ -1,10 +1,12 @@
 # OpenHantek6xx4
 
 Linux oscilloscope application for the Hantek 6254BD (USB 04b5:6cde):
-live display of four channels, hardware trigger, measurements, FFT,
-cursors, autoset, frame files and zero-offset calibration.
+four channels up to 1 GSa/s, edge and pulse-width hardware trigger, roll
+mode, measurements, spectrum (FFT), cursors, autoset, a math channel, X-Y
+display, a reference trace, averaging, sin(x)/x interpolation, frame
+files, CSV and PNG/SVG export, a recorder and zero-offset calibration.
 
-Status: early development; see `docs/plans/`.
+Design and plan: `docs/plans/`.
 
 ## Build
 
@@ -17,6 +19,46 @@ cmake --build build
 ctest --test-dir build
 ```
 
+## Use
+
+Start `openhantek6xx4` with the device connected (see USB access below);
+it reconnects when the device is replugged. The screen shows the channels
+with their 0 V handles on the left, the trigger level on the right, the
+trigger position and the overview of the record on top, and the markers 1
+and 2 below; the line under the screen lists the settings of the frame on
+screen. The docks on the right hold the channel, horizontal, trigger,
+spectrum and math settings; measurements, cursors and the recorder are
+below the screen.
+
+Keys: Space run/stop, Z zoom between the markers, L labels under the
+screen, Ctrl+O open a frame, Ctrl+S save it, Ctrl+E export CSV, Ctrl+I
+export the screen as PNG or SVG.
+
+Settings that only change the display (view offset, interpolation,
+inversion, spectra, math, X-Y) also apply to a stopped or opened frame.
+From 500 ms/div the device streams in roll mode.
+
+## Files
+
+- Frame files (`.h6x4`): one frame with its settings; format in
+  `docs/frame-file-format.md`.
+- CSV: volts per enabled channel against the time from the trigger.
+- Recordings: a directory of numbered frame files, written by the
+  recorder at a chosen interval and played back frame by frame.
+- Images: the screen with its labels at 80 pixels per division, PNG or
+  SVG.
+
+## Calibration
+
+*Calibration* runs the zero-offset calibration with all inputs at 0 V
+(probes shorted). It backs up the EEPROM table first
+(`~/.local/share/OpenHantek6xx4/calibration/`), shows the new values
+against the stored ones, refuses implausible results and writes only after
+confirmation; *Restore from backup* writes a saved table back.
+
+A wrong table makes every zero level wrong until a good table is written
+back. Keep the first backup, which holds the vendor's calibration.
+
 ## Tests
 
 `ctest` runs:
@@ -24,12 +66,35 @@ ctest --test-dir build
   traffic in `tests/data/cases.txt`;
 - `protocol_differential`: the C++ protocol layer against the C original
   of the libsigrok driver (`tests/reference`) on generated settings;
+- `protocol_pulse`: the pulse-width trigger commands;
 - `device_replay`: the whole transfer sequence of `Device` (open,
   configure, capture, roll) against the recorded SDK traffic in
   `tests/data/replay.tar.xz`, including the samples read;
-- `device_layout`: the buffer layout for every channel mask.
+- `device_layout`: the buffer layout for every channel mask;
 - `calibration`: the zero-offset algorithm and the EEPROM write path
-  (backup first, marker and size checks, read-back verification).
+  (backup first, marker and size checks, read-back verification);
+- `processing_*`: screen traces and interpolation, settings, measurements
+  and spectrum, cursors, autoset (against a simulated device), averaging
+  and the math channel;
+- `storage_framefile`, `storage_recording`: frame files, CSV and
+  recording directories.
+
+### Hardware regression
+
+`tools/hw-regression.py` checks a connected device through `h6xx4-cli`:
+levels per V/div, couplings, channel combinations, frequency per timebase
+and sample rate, trigger position, slope, level and source, sweep modes,
+record lengths, peak detect, bandwidth limit and roll mode. It expects a
+GPS PPS on CH1 and the 1 kHz probe compensation output on CH4, both
+through x10 probes, and reports PASS or FAIL per check:
+
+```
+tools/hw-regression.py --cli build/tools/h6xx4-cli/h6xx4-cli
+tools/hw-regression.py --frames ~/Documents/recording-20261205-204602
+```
+
+The second form reads frame files of CH4 written by the application. The
+EEPROM is only read.
 
 `tests/SOURCE` names the commits the test data was taken from;
 `tests/update-reference.sh` refreshes it.
