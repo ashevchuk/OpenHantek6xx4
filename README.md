@@ -163,6 +163,10 @@ spectrum and frequency estimate (`src/processing/analysis.*`, from its
 and `ColorBox` widgets (`src/app/widgets/`, with their original copyright
 headers).
 
+## Research
+
+Linux support for the Hantek 6254BD USB oscilloscope: https://github.com/ashevchuk/hantek6254-linux
+
 ## License
 
 GPL-3.0-or-later, see `LICENSE`.
