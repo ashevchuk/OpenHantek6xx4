@@ -165,7 +165,7 @@ headers).
 
 ## Research
 
-Linux support for the Hantek 6254BD USB oscilloscope: https://github.com/ashevchuk/hantek6254-linux
+Background and the driver's reverse engineering: https://github.com/ashevchuk/hantek6254-linux
 
 ## License
 
