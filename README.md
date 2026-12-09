@@ -239,6 +239,11 @@ headers).
 
 Background and the driver's reverse engineering: https://github.com/ashevchuk/hantek6254-linux
 
+The same device in sigrok: [libsigrok-hantek6xx4](https://github.com/ashevchuk/libsigrok-hantek6xx4)
+(libsigrok with the `hantek-6xx4` driver) and
+[pulseview-hantek6xx4](https://github.com/ashevchuk/pulseview-hantek6xx4/releases)
+(PulseView with that driver as an AppImage).
+
 ## License
 
 GPL-3.0-or-later, see `LICENSE`.
