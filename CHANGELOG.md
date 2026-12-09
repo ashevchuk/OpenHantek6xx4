@@ -5,7 +5,7 @@ set by `project(... VERSION ...)` in `CMakeLists.txt` and tagged `vX.Y.Z`.
 A pushed tag is released by `.github/workflows/release.yml` with its
 section below as the release text.
 
-## Unreleased
+## 0.1.1 - 2026-12-09
 
 - A device that is plugged in but may not be opened (no udev rule) is told
   apart from a missing one; the application then shows the commands that
