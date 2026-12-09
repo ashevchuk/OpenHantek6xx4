@@ -15,9 +15,15 @@ qt_add_executable(openhantek6xx4
     scopeview.cpp
     scopewidget.cpp
     settingsmodel.cpp
+    theme.cpp
     widgets/colorbox.cpp
     widgets/decodeview.cpp
     widgets/levelslider.cpp
     widgets/overviewbar.cpp
+)
+qt_add_resources(openhantek6xx4 "icon"
+    PREFIX "/"
+    BASE ${CMAKE_SOURCE_DIR}/packaging
+    FILES ${CMAKE_SOURCE_DIR}/packaging/openhantek6xx4.png
 )
 target_link_libraries(openhantek6xx4 PRIVATE processing storage decode Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets Qt6::Svg)

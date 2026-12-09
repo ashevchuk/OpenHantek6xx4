@@ -33,6 +33,7 @@ constexpr auto FRONTEND_SETTLE = std::chrono::milliseconds(200);
 constexpr int DEFAULT_DEPTH = 4096;
 
 const char USAGE[] = R"(usage: h6xx4-cli <command> [options]
+       h6xx4-cli --version
 
 commands:
   info                     print device versions
@@ -510,6 +511,10 @@ int cmd_write_calibration(const Args &a)
 int main(int argc, char **argv)
 {
     try {
+        if (argc == 2 && std::string(argv[1]) == "--version") {
+            std::printf("h6xx4-cli %s\n", OH6XX4_VERSION);
+            return 0;
+        }
         Args a = parse_args(argc, argv);
         if (a.command == "info")
             return cmd_info();

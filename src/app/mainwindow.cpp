@@ -18,6 +18,7 @@
 #include "settingsstore.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -38,6 +39,7 @@ constexpr qint64 RATE_INTERVAL_MS = 1000;
 constexpr qint64 MEASUREMENT_INTERVAL_MS = 200; // slow enough to read the numbers
 constexpr int AUTOSET_MESSAGE_MS = 5000;
 constexpr int FILE_MESSAGE_MS = 5000;
+constexpr const char *PROJECT_URL = "https://github.com/ashevchuk/OpenHantek6xx4";
 constexpr long MIN_ARBITRARY_SAMPLES = 2;
 
 } // namespace
@@ -103,6 +105,14 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, Generator
             [this] { setReference({}, QString()); });
     referenceButton->setMenu(referenceMenu);
     fileToolbar->addWidget(referenceButton);
+    auto *aboutAction = fileToolbar->addAction(tr("About"));
+    aboutAction->setToolTip(tr("Version and licence"));
+    connect(aboutAction, &QAction::triggered, this, [this] {
+        QMessageBox::about(this, tr("About OpenHantek6xx4"),
+                           tr("<b>OpenHantek6xx4 %1</b><p>Oscilloscope application for the Hantek 6254BD.</p>"
+                              "<p>GPL-3.0-or-later<br><a href=\"%2\">%2</a></p><p>Qt %3</p>")
+                               .arg(QApplication::applicationVersion(), QString::fromLatin1(PROJECT_URL), qVersion()));
+    });
 
     auto *toolbar = addToolBar(tr("Acquisition"));
     toolbar->setObjectName("acquisitionToolbar");

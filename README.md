@@ -9,9 +9,23 @@ SPI, CAN, 1-Wire), the signal generator (DDS) and zero-offset calibration.
 
 ![OpenHantek6xx4 with I2C on CH1 and CH3 decoded, UART on CH2 and the 1 kHz probe compensation signal on CH4](docs/screenshot.png)
 
+## Install
+
+An AppImage of each release runs on Ubuntu 24.04 and newer systems (and
+other distributions of that age): download
+`OpenHantek6xx4-<version>-x86_64.AppImage` from the
+[releases](https://github.com/ashevchuk/OpenHantek6xx4/releases), make it
+executable and run it. It brings Qt, FFTW, libusb and, for protocol
+decoding, libsigrokdecode with its Python and decoders; `h6xx4-cli` is
+inside as well (`./OpenHantek6xx4-*.AppImage --appimage-extract` unpacks it
+to `squashfs-root/usr/bin`). The udev rule below is still needed.
+
+`openhantek6xx4 --version` prints the version; *About* in the toolbar
+shows it as well. Changes per version are in `CHANGELOG.md`.
+
 ## Build
 
-Dependencies: CMake >= 3.21, a C++17 compiler, Qt 6.2 or newer (Widgets, OpenGL, OpenGLWidgets, Svg),
+Dependencies: CMake >= 3.21, a C++17 compiler, Qt 6.4 or newer (Widgets, OpenGL, OpenGLWidgets, Svg),
 libusb-1.0, FFTW3. Optional: libsigrokdecode (0.5.3 or newer, with its
 Python decoders) for protocol decoding; without it, or with
 `-DOH6XX4_DECODE=OFF`, the application is built without decoding.
@@ -20,7 +34,12 @@ Python decoders) for protocol decoding; without it, or with
 cmake -B build
 cmake --build build
 ctest --test-dir build
+sudo cmake --install build   # optional: binaries, desktop entry, icon, udev rule
 ```
+
+`packaging/appimage/build-appimage.sh` builds the AppImage in a podman
+container (Ubuntu 24.04) into `dist/`; the version comes from
+`project(... VERSION ...)` in `CMakeLists.txt`.
 
 ## Use
 

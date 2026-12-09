@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=OpenHantek6xx4
+GenericName=Oscilloscope
+Comment=Oscilloscope application for the Hantek 6254BD
+Exec=openhantek6xx4
+Icon=openhantek6xx4
+Terminal=false
+Categories=Science;Electronics;Engineering;
+Keywords=scope;hantek;6254BD;DDS;
