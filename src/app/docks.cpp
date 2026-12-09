@@ -4,6 +4,7 @@
 
 #include "decodedocks.h"
 #include "format.h"
+#include "generatordock.h"
 #include "recorderdock.h"
 #include "settingsmodel.h"
 #include "widgets/colorbox.h"
@@ -66,7 +67,7 @@ void setItemEnabled(QComboBox *box, int index, bool enabled)
 
 } // namespace
 
-ResultDocks addDocks(QMainWindow *window, SettingsModel *model)
+ResultDocks addDocks(QMainWindow *window, SettingsModel *model, GeneratorController *generator)
 {
     window->addDockWidget(Qt::RightDockWidgetArea, new ChannelDock(model, window));
     window->addDockWidget(Qt::RightDockWidgetArea, new HorizontalDock(model, window));
@@ -74,15 +75,18 @@ ResultDocks addDocks(QMainWindow *window, SettingsModel *model)
     auto *spectrum = new SpectrumDock(model, window);
     auto *math = new MathDock(model, window);
     auto *decodeSettings = new DecodeDock(model, window);
+    auto *generatorDock = new GeneratorDock(generator, window);
     window->addDockWidget(Qt::RightDockWidgetArea, trigger);
     window->addDockWidget(Qt::RightDockWidgetArea, spectrum);
     window->addDockWidget(Qt::RightDockWidgetArea, math);
     window->addDockWidget(Qt::RightDockWidgetArea, decodeSettings);
+    window->addDockWidget(Qt::RightDockWidgetArea, generatorDock);
     // The spectrum and math settings share tabs with the trigger to keep
     // the column short enough for small screens.
     window->tabifyDockWidget(trigger, spectrum);
     window->tabifyDockWidget(spectrum, math);
     window->tabifyDockWidget(math, decodeSettings);
+    window->tabifyDockWidget(decodeSettings, generatorDock);
     trigger->raise();
     // The right column keeps its full height; measurements go below the screen.
     window->setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
@@ -98,7 +102,7 @@ ResultDocks addDocks(QMainWindow *window, SettingsModel *model)
     window->tabifyDockWidget(cursors, recorder);
     window->tabifyDockWidget(recorder, decoded);
     measurements->raise();
-    return {measurements, cursors, recorder, decoded};
+    return {measurements, cursors, recorder, decoded, generatorDock};
 }
 
 ChannelDock::ChannelDock(SettingsModel *model, QWidget *parent)

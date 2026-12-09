@@ -63,6 +63,9 @@ Trace valueTrace(const h6xx4::Frame &frame, const std::vector<double> &values, d
 std::pair<long, long> screenRange(const h6xx4::Frame &frame, int channel, const ScreenWindow &window);
 // The same for n samples placed as the frame's channels.
 std::pair<long, long> samplesOnScreen(const h6xx4::Frame &frame, long n, const ScreenWindow &window);
+// Samples between two screen positions x (divisions), clipped to the record of n samples.
+std::pair<long, long> samplesBetween(const h6xx4::Frame &frame, long n, const ScreenWindow &window, double x_from,
+                                     double x_to);
 
 // x of the first and last sample of a record of n samples when the view is
 // not moved, in divisions; with the trigger and roll placement of traces().

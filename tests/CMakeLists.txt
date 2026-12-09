@@ -3,6 +3,11 @@ target_link_libraries(test_cases PRIVATE h6xx4)
 add_test(NAME protocol_cases
     COMMAND test_cases ${CMAKE_CURRENT_SOURCE_DIR}/data/cases.txt)
 
+add_executable(test_dds protocol/test_dds.cpp)
+target_link_libraries(test_dds PRIVATE h6xx4)
+add_test(NAME protocol_dds
+    COMMAND test_dds ${CMAKE_CURRENT_SOURCE_DIR}/data/dds_cases.txt)
+
 # The libsigrok driver's I/O-free protocol code, built against stub headers.
 add_library(h6xx4_reference STATIC reference/protocol.c)
 target_include_directories(h6xx4_reference
@@ -56,6 +61,10 @@ add_executable(test_autoset processing/test_autoset.cpp)
 target_link_libraries(test_autoset PRIVATE processing)
 add_test(NAME processing_autoset COMMAND test_autoset)
 
+add_executable(test_generator processing/test_generator.cpp)
+target_link_libraries(test_generator PRIVATE processing)
+add_test(NAME processing_generator COMMAND test_generator)
+
 add_executable(test_framefile storage/test_framefile.cpp)
 target_link_libraries(test_framefile PRIVATE storage)
 add_test(NAME storage_framefile COMMAND test_framefile)
@@ -71,6 +80,10 @@ add_test(NAME processing_averager COMMAND test_averager)
 add_executable(test_math processing/test_math.cpp)
 target_link_libraries(test_math PRIVATE processing)
 add_test(NAME processing_math COMMAND test_math)
+
+add_executable(test_generatorstore storage/test_generatorstore.cpp)
+target_link_libraries(test_generatorstore PRIVATE storage)
+add_test(NAME storage_generator COMMAND test_generatorstore)
 
 add_executable(test_recording storage/test_recording.cpp)
 target_link_libraries(test_recording PRIVATE storage)

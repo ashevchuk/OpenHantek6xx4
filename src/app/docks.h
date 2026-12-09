@@ -18,6 +18,8 @@
 class ColorBox;
 class CursorDock;
 class DecodedDock;
+class GeneratorController;
+class GeneratorDock;
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
@@ -38,10 +40,11 @@ struct ResultDocks {
     CursorDock *cursors;
     RecorderDock *recorder;
     DecodedDock *decoded;
+    GeneratorDock *generator;
 };
 
 // Adds all docks to the window; new docks are registered here.
-ResultDocks addDocks(QMainWindow *window, SettingsModel *model);
+ResultDocks addDocks(QMainWindow *window, SettingsModel *model, GeneratorController *generator);
 
 class ChannelDock : public QDockWidget {
     Q_OBJECT

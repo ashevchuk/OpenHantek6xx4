@@ -15,6 +15,7 @@ struct Acquired;
 class CursorDock;
 class DecodedDock;
 class DecodeWorker;
+class GeneratorController;
 class MeasurementsDock;
 class RecorderDock;
 class QAction;
@@ -26,7 +27,8 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
-    MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *parent = nullptr);
+    MainWindow(Acquisition *acquisition, SettingsModel *model, GeneratorController *generator,
+               QWidget *parent = nullptr);
 
 private:
     void showAcquired();
@@ -43,7 +45,13 @@ private:
     void reanalyseStoppedFrame();
     void setReferenceFromScreen(int channel);
     void setReferenceFromFile();
-    void setReference(const processing::Trace &trace, const QString &description);
+    // volts and rate: the samples on screen of the reference and their sample
+    // rate, the source of an arbitrary waveform; empty clears.
+    void setReference(const processing::Trace &trace, const QString &description, std::vector<double> volts = {},
+                      double rate = 0);
+    // The arbitrary waveform from the channel between the markers, or from the reference.
+    void arbitraryFromFrame(int channel);
+    void arbitraryFromReference();
     void showRecord(const Acquired &a);
     void saveFrame();
     void exportFrameCsv();
@@ -57,6 +65,7 @@ private:
 
     Acquisition *acquisition_;
     SettingsModel *model_;
+    GeneratorController *generator_;
     ScopeWidget *scope_;
     MeasurementsDock *measurements_;
     CursorDock *cursors_;
@@ -76,4 +85,6 @@ private:
     bool showingFile_ = false;              // a frame from a file, until acquisition runs again
     processing::Analyzer stoppedAnalyzer_; // for opened and stopped frames, in the GUI thread
     QString fileDirectory_;
+    std::vector<double> referenceVolts_;
+    double referenceRate_ = 0;
 };

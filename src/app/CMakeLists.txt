@@ -7,6 +7,8 @@ qt_add_executable(openhantek6xx4
     decodeworker.cpp
     docks.cpp
     format.cpp
+    generator.cpp
+    generatordock.cpp
     main.cpp
     mainwindow.cpp
     recorderdock.cpp

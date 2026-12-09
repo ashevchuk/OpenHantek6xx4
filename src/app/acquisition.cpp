@@ -40,6 +40,14 @@ Acquisition::~Acquisition()
 {
     requestInterruption();
     wait();
+    // The generator output is left switched off, as the application starts it.
+    if (device_ && device_->info().fpga_version >= h6xx4::dds::MIN_FPGA) {
+        try {
+            device_->send({h6xx4::dds::cmd_output(false)});
+        } catch (const std::exception &) {
+            // A device that fails here is unplugged, and its output with it.
+        }
+    }
 }
 
 void Acquisition::setSettings(const processing::ScopeSettings &s)
@@ -65,6 +73,27 @@ void Acquisition::runOnDevice(std::function<void(h6xx4::Device &)> job)
     QMutexLocker lock(&jobsLock_);
     jobs_.push_back(std::move(job));
     jobPending_ = true;
+}
+
+void Acquisition::runGenerator(std::function<void(h6xx4::Device &)> job)
+{
+    QMutexLocker lock(&generatorLock_);
+    generatorJobs_.push_back(std::move(job));
+}
+
+void Acquisition::runGeneratorJobs()
+{
+    for (;;) {
+        std::function<void(h6xx4::Device &)> job;
+        {
+            QMutexLocker lock(&generatorLock_);
+            if (generatorJobs_.empty())
+                return;
+            job = std::move(generatorJobs_.front());
+            generatorJobs_.pop_front();
+        }
+        job(*device_);
+    }
 }
 
 void Acquisition::runJobs()
@@ -129,6 +158,7 @@ void Acquisition::pause(int ms)
     while (std::chrono::steady_clock::now() < end) {
         if (interrupted())
             return;
+        runGeneratorJobs();
         msleep(std::min<int>(IDLE_POLL_MS, ms));
     }
 }
@@ -140,8 +170,19 @@ bool Acquisition::openDevice()
                                                                     h6xx4::HANTEK_6254BD.usb_product);
         auto device = std::make_unique<h6xx4::Device>(std::move(transport));
         const auto &info = device->open();
+        const bool generator = info.fpga_version >= h6xx4::dds::MIN_FPGA;
+        float calibration = 1.0f;
+        if (generator) {
+            calibration = device->dds_calibration();
+            device->send({h6xx4::dds::cmd_output(false)});
+        }
+        {
+            QMutexLocker lock(&generatorLock_);
+            generatorJobs_.clear();
+        }
         device_ = std::move(device);
         dirty_ = true;
+        emit generatorReady(generator, calibration);
         emit connected(QStringLiteral("Hantek 6254BD %1, FPGA 0x%2, PCB %3%4")
                            .arg(QString::fromStdString(info.serial))
                            .arg(info.fpga_version, 4, 16, QLatin1Char('0'))
@@ -232,6 +273,7 @@ void Acquisition::captureFrame()
     while (!((status = device_->read_status()) & h6xx4::STATUS_READY)) {
         if (interrupted())
             return;
+        runGeneratorJobs();
         if (!waiting && !deviceSettings_.auto_sweep && std::chrono::steady_clock::now() - start >= WAIT_SHOWN_AFTER) {
             setState("Waiting for trigger");
             waiting = true;
@@ -324,6 +366,14 @@ void Acquisition::run()
         if (jobPending_) {
             setState("Device busy");
             runJobs();
+            continue;
+        }
+        try {
+            runGeneratorJobs();
+        } catch (const std::exception &e) {
+            device_.reset();
+            emit disconnected(QString::fromUtf8(e.what()));
+            setState(QStringLiteral("Device lost: %1").arg(e.what()));
             continue;
         }
         if (autosetRequested_) {

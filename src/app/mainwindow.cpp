@@ -8,6 +8,8 @@
 #include "decodeworker.h"
 #include "docks.h"
 #include "format.h"
+#include "generator.h"
+#include "generatordock.h"
 #include "recorderdock.h"
 #include "scopewidget.h"
 #include "settingsmodel.h"
@@ -36,16 +38,20 @@ constexpr qint64 RATE_INTERVAL_MS = 1000;
 constexpr qint64 MEASUREMENT_INTERVAL_MS = 200; // slow enough to read the numbers
 constexpr int AUTOSET_MESSAGE_MS = 5000;
 constexpr int FILE_MESSAGE_MS = 5000;
+constexpr long MIN_ARBITRARY_SAMPLES = 2;
 
 } // namespace
 
-MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, QWidget *parent)
-    : QMainWindow(parent), acquisition_(acquisition), model_(model)
+MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, GeneratorController *generator,
+                       QWidget *parent)
+    : QMainWindow(parent), acquisition_(acquisition), model_(model), generator_(generator)
 {
     setWindowTitle("OpenHantek6xx4");
     scope_ = new ScopeWidget(model_, this);
     setCentralWidget(scope_);
-    auto docks = addDocks(this, model_);
+    auto docks = addDocks(this, model_, generator_);
+    connect(docks.generator, &GeneratorDock::arbitraryFromFrame, this, &MainWindow::arbitraryFromFrame);
+    connect(docks.generator, &GeneratorDock::arbitraryFromReference, this, &MainWindow::arbitraryFromReference);
     measurements_ = docks.measurements;
     cursors_ = docks.cursors;
     recorder_ = docks.recorder;
@@ -313,14 +319,28 @@ void MainWindow::showFrame(const std::shared_ptr<const Acquired> &a, bool measur
     }
 }
 
-void MainWindow::setReference(const processing::Trace &trace, const QString &description)
+void MainWindow::setReference(const processing::Trace &trace, const QString &description, std::vector<double> volts,
+                              double rate)
 {
+    referenceVolts_ = std::move(volts);
+    referenceRate_ = rate;
     scope_->setReference(trace, description);
     statusBar()->showMessage(description.isEmpty() ? tr("Reference cleared") : tr("Reference: %1").arg(description),
                              FILE_MESSAGE_MS);
 }
 
 namespace {
+
+// Volts of a channel's samples on screen, as drawn (probe and inversion).
+std::vector<double> voltsOnScreen(const Acquired &a, int channel)
+{
+    auto volts = processing::volts(a.frame, channel, a.settings.signed_probe(channel));
+    if (volts.empty() || a.window.roll)
+        return volts;
+    auto [first, last] = processing::samplesBetween(a.frame, long(volts.size()), a.window, -processing::DIVS_TIME / 2,
+                                                    processing::DIVS_TIME / 2);
+    return {volts.begin() + first, volts.begin() + last + 1};
+}
 
 // The scale a channel was captured with, for the reference's description.
 QString scaleText(const processing::ScopeSettings &s, int channel)
@@ -338,7 +358,8 @@ void MainWindow::setReferenceFromScreen(int channel)
         statusBar()->showMessage(tr("CH%1 has no trace on screen").arg(channel + 1), FILE_MESSAGE_MS);
         return;
     }
-    setReference(shown_->traces[channel], scaleText(shown_->settings, channel));
+    setReference(shown_->traces[channel], scaleText(shown_->settings, channel), voltsOnScreen(*shown_, channel),
+                 shown_->frame.sample_rate);
 }
 
 void MainWindow::setReferenceFromFile()
@@ -370,7 +391,43 @@ void MainWindow::setReferenceFromFile()
     }
     const int channel = chosen.mid(2).toInt() - 1;
     auto a = analyse(std::move(file.frame), file.settings, stoppedAnalyzer_);
-    setReference(a->traces[channel], QFileInfo(path).fileName() + ", " + scaleText(file.settings, channel));
+    setReference(a->traces[channel], QFileInfo(path).fileName() + ", " + scaleText(file.settings, channel),
+                 voltsOnScreen(*a, channel), a->frame.sample_rate);
+}
+
+void MainWindow::arbitraryFromFrame(int channel)
+{
+    if (!shown_ || shown_->frame.codes[channel].empty() || shown_->window.roll) {
+        statusBar()->showMessage(tr("CH%1 has no triggered frame on screen").arg(channel + 1), FILE_MESSAGE_MS);
+        return;
+    }
+    const auto &markers = model_->cursor(processing::MARKERS).x;
+    const auto &codes = shown_->frame.codes[channel];
+    auto [first, last] = processing::samplesBetween(shown_->frame, long(codes.size()), shown_->window, markers[0],
+                                                    markers[1]);
+    if (last - first + 1 < MIN_ARBITRARY_SAMPLES) {
+        statusBar()->showMessage(tr("Fewer than %1 samples of CH%2 between the markers")
+                                     .arg(MIN_ARBITRARY_SAMPLES)
+                                     .arg(channel + 1),
+                                 FILE_MESSAGE_MS);
+        return;
+    }
+    auto volts = processing::volts(shown_->frame, channel, shown_->settings.signed_probe(channel));
+    std::vector<double> period(volts.begin() + first, volts.begin() + last + 1);
+    const double frequency = shown_->frame.sample_rate / double(period.size());
+    generator_->setArbitrary({processing::arbitraryValues(period),
+                              tr("CH%1 between the markers").arg(channel + 1).toStdString()},
+                             frequency);
+}
+
+void MainWindow::arbitraryFromReference()
+{
+    if (referenceVolts_.size() < MIN_ARBITRARY_SAMPLES || !(referenceRate_ > 0)) {
+        statusBar()->showMessage(tr("No reference trace"), FILE_MESSAGE_MS);
+        return;
+    }
+    generator_->setArbitrary({processing::arbitraryValues(referenceVolts_), tr("the reference").toStdString()},
+                             referenceRate_ / double(referenceVolts_.size()));
 }
 
 // The overview of the record on screen; a view offset beyond the record

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "acquisition.h"
+#include "generator.h"
 #include "mainwindow.h"
 #include "scopeview.h"
 #include "settingsmodel.h"
@@ -19,11 +20,14 @@ int main(int argc, char *argv[])
     SettingsModel model;
     model.load(store);
     Acquisition acquisition;
-    MainWindow window(&acquisition, &model);
+    GeneratorController generator(&acquisition);
+    generator.load(store);
+    MainWindow window(&acquisition, &model, &generator);
     window.show();
     acquisition.start();
 
     int result = app.exec();
     model.save(store);
+    generator.save(store);
     return result;
 }

@@ -7,6 +7,7 @@
 #pragma once
 
 #include "processing/cursors.h"
+#include "processing/generator.h"
 #include "processing/scopesettings.h"
 
 #include <QVariantMap>
@@ -21,3 +22,9 @@ QVariantMap scopeSettingsToMap(const processing::ScopeSettings &s);
 
 processing::Cursors loadCursors(QSettings &store);
 void saveCursors(QSettings &store, const processing::Cursors &cursors);
+
+// Group "generator". The output is always loaded switched off; settings that
+// cannot be sent fall back to the defaults (an arbitrary mode, whose waveform
+// is not stored, to the shape mode).
+processing::GeneratorSettings loadGeneratorSettings(QSettings &store);
+void saveGeneratorSettings(QSettings &store, const processing::GeneratorSettings &s);

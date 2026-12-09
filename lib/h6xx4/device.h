@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "dds.h"
 #include "protocol.h"
 #include "transport.h"
 
@@ -76,6 +77,10 @@ public:
     // Samples written since the previous roll read; count 0 when none.
     Frame roll_read(const Settings &s, RollState &state);
     void set_offset_dac(int ch, uint16_t dac);
+
+    // Signal generator: amplitude calibration from the EEPROM, and commands from dds.h.
+    float dds_calibration();
+    void send(const dds::Packets &packets);
 
     static void sleep(std::chrono::milliseconds ms);
 

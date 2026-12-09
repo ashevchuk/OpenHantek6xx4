@@ -293,6 +293,19 @@ void Device::write_offset_image(const std::vector<uint8_t> &image, const std::fi
     sanitize_offsets(cal_.offsets.data());
 }
 
+float Device::dds_calibration()
+{
+    std::array<uint16_t, dds::CAL_WORDS> words{};
+    read_table(dds::CAL_ADDR, words);
+    return dds::calibration({words.begin(), words.end()});
+}
+
+void Device::send(const dds::Packets &packets)
+{
+    for (const auto &p : packets)
+        command(p);
+}
+
 void Device::set_offset_dac(int ch, uint16_t dac)
 {
     command({static_cast<uint8_t>(ch == 0 ? 0 : 1 << (ch - 1)), 0, static_cast<uint8_t>(dac & 0xff),

@@ -64,6 +64,11 @@ public:
     // a device is open; acquisition then continues from fresh settings. The
     // job reports back itself (queued calls into the GUI thread).
     void runOnDevice(std::function<void(h6xx4::Device &)> job);
+    // Runs job with the device between status polls, without interrupting a
+    // capture or configuring the device again: for generator commands, which
+    // leave the acquisition settings alone. Jobs still queued when the device
+    // is lost are dropped.
+    void runGenerator(std::function<void(h6xx4::Device &)> job);
     // The most recent result, or nullptr when none arrived since the last call.
     std::shared_ptr<const Acquired> takeLatest();
 
@@ -74,6 +79,9 @@ signals:
     void stateChanged(QString state);
     void stoppedBySingle();
     void autosetFinished(processing::ScopeSettings result, processing::AutosetOutcome outcome);
+    // After each connection, with the generator output switched off: whether
+    // the device has a generator this application drives, and its calibration.
+    void generatorReady(bool available, float calibration);
 
 protected:
     void run() override;
@@ -85,6 +93,8 @@ private:
     void readRoll();
     void runAutoset();
     void runJobs();
+    // Throws when the device fails, as the captures it runs between.
+    void runGeneratorJobs();
     // Whether a wait for the device should end for other work.
     bool interrupted() const;
     // Configures, lets the front end settle unless it is the same as with
@@ -106,6 +116,8 @@ private:
     QMutex jobsLock_;
     std::deque<std::function<void(h6xx4::Device &)>> jobs_;
     std::atomic<bool> jobPending_{false};
+    QMutex generatorLock_;
+    std::deque<std::function<void(h6xx4::Device &)>> generatorJobs_;
     processing::ScopeSettings autosetFrom_;
 
     processing::ScopeSettings settings_;

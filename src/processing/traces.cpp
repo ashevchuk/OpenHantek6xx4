@@ -58,6 +58,16 @@ std::pair<long, long> samplesOnScreen(const h6xx4::Frame &frame, long n, const S
     return {first, last};
 }
 
+std::pair<long, long> samplesBetween(const h6xx4::Frame &frame, long n, const ScreenWindow &window, double x_from,
+                                     double x_to)
+{
+    const double x0 = firstX(frame, n, window);
+    const double dx = 1.0 / window.samples_per_div;
+    long first = std::max(0L, static_cast<long>(std::ceil((std::min(x_from, x_to) - x0) / dx)));
+    long last = std::min(n - 1, static_cast<long>(std::floor((std::max(x_from, x_to) - x0) / dx)));
+    return {first, last};
+}
+
 const char *interpolationName(Interpolation i)
 {
     static const char *const names[INTERPOLATION_COUNT] = {"step", "linear", "sinc"};

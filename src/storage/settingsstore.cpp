@@ -312,3 +312,88 @@ void saveCursors(QSettings &store, const processing::Cursors &cursors)
         }
     }
 }
+
+namespace {
+
+const char *GENERATOR_MODE_NAMES[] = {"shape", "arbitrary"};
+const char *MODULATION_NAMES[] = {"none", "am", "fm"};
+
+template <size_t N>
+int nameIndex(const char *const (&names)[N], const QVariant &value, int fallback)
+{
+    for (size_t i = 0; i < N; i++)
+        if (value.toString() == QLatin1String(names[i]))
+            return static_cast<int>(i);
+    return fallback;
+}
+
+} // namespace
+
+processing::GeneratorSettings loadGeneratorSettings(QSettings &store)
+{
+    using processing::GeneratorSettings;
+    const GeneratorSettings defaults;
+    if (store.value("version").toInt() != FORMAT_VERSION)
+        return defaults;
+    auto g = group(store, QStringLiteral("generator"));
+    GeneratorSettings s;
+    s.mode = processing::GeneratorMode(nameIndex(GENERATOR_MODE_NAMES, g.value("mode"), int(defaults.mode)));
+    s.shape.kind = h6xx4::dds::shape_from_name(g.value("shape").toString().toStdString()).value_or(defaults.shape.kind);
+    s.shape.phase = g.value("phase", defaults.shape.phase).toDouble();
+    s.shape.duty = g.value("duty", defaults.shape.duty).toDouble();
+    s.shape.rise = g.value("rise", defaults.shape.rise).toDouble();
+    s.shape.high = g.value("high", defaults.shape.high).toDouble();
+    s.shape.fall = g.value("fall", defaults.shape.fall).toDouble();
+    s.shape.exponent_rise = g.value("exponentRise", defaults.shape.exponent_rise).toBool();
+    s.frequency = g.value("frequency", defaults.frequency).toDouble();
+    s.amplitude = g.value("amplitude", defaults.amplitude).toDouble();
+    s.offset = g.value("offset", defaults.offset).toDouble();
+    s.burst = g.value("burst", defaults.burst).toBool();
+    s.cycles = g.value("cycles", defaults.cycles).toInt();
+    s.modulation = processing::Modulation(nameIndex(MODULATION_NAMES, g.value("modulation"), int(defaults.modulation)));
+    s.am_depth = g.value("amDepth", defaults.am_depth).toDouble();
+    s.fm_deviation = g.value("fmDeviation", defaults.fm_deviation).toDouble();
+    s.mod_frequency = g.value("modFrequency", defaults.mod_frequency).toDouble();
+    s.mod_source = std::clamp(g.value("modSource", defaults.mod_source).toInt(), processing::INTERNAL_MODULATION,
+                              h6xx4::CHANNELS - 1);
+    s.sweep = g.value("sweep", defaults.sweep).toBool();
+    s.sweep_start = g.value("sweepStart", defaults.sweep_start).toDouble();
+    s.sweep_stop = g.value("sweepStop", defaults.sweep_stop).toDouble();
+    s.sweep_steps = g.value("sweepSteps", defaults.sweep_steps).toInt();
+    s.sweep_step_ms = g.value("sweepStepMs", defaults.sweep_step_ms).toDouble();
+    s.sweep_log = g.value("sweepLog", defaults.sweep_log).toBool();
+    s.output = false;
+    if (s.mode == processing::GeneratorMode::Arbitrary)
+        s.mode = processing::GeneratorMode::Shape;
+    return processing::generatorError(s, {}).empty() ? s : defaults;
+}
+
+void saveGeneratorSettings(QSettings &store, const processing::GeneratorSettings &s)
+{
+    store.setValue("version", FORMAT_VERSION);
+    auto g = group(store, QStringLiteral("generator"));
+    g.setValue("mode", GENERATOR_MODE_NAMES[int(s.mode)]);
+    g.setValue("shape", h6xx4::dds::shape_name(s.shape.kind));
+    g.setValue("phase", s.shape.phase);
+    g.setValue("duty", s.shape.duty);
+    g.setValue("rise", s.shape.rise);
+    g.setValue("high", s.shape.high);
+    g.setValue("fall", s.shape.fall);
+    g.setValue("exponentRise", s.shape.exponent_rise);
+    g.setValue("frequency", s.frequency);
+    g.setValue("amplitude", s.amplitude);
+    g.setValue("offset", s.offset);
+    g.setValue("burst", s.burst);
+    g.setValue("cycles", s.cycles);
+    g.setValue("modulation", MODULATION_NAMES[int(s.modulation)]);
+    g.setValue("amDepth", s.am_depth);
+    g.setValue("fmDeviation", s.fm_deviation);
+    g.setValue("modFrequency", s.mod_frequency);
+    g.setValue("modSource", s.mod_source);
+    g.setValue("sweep", s.sweep);
+    g.setValue("sweepStart", s.sweep_start);
+    g.setValue("sweepStop", s.sweep_stop);
+    g.setValue("sweepSteps", s.sweep_steps);
+    g.setValue("sweepStepMs", s.sweep_step_ms);
+    g.setValue("sweepLog", s.sweep_log);
+}
