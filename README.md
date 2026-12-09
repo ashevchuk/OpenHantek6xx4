@@ -18,7 +18,8 @@ other distributions of that age): download
 executable and run it. It brings Qt, FFTW, libusb and, for protocol
 decoding, libsigrokdecode with its Python and decoders; `h6xx4-cli` is
 inside as well (`./OpenHantek6xx4-*.AppImage --appimage-extract` unpacks it
-to `squashfs-root/usr/bin`). The udev rule below is still needed.
+to `squashfs-root/usr/bin`). Without the udev rule below, the application
+offers to install it (see USB access).
 
 `openhantek6xx4 --version` prints the version; *About* in the toolbar
 shows it as well. Changes per version are in `CHANGELOG.md`.
@@ -40,6 +41,13 @@ sudo cmake --install build   # optional: binaries, desktop entry, icon, udev rul
 `packaging/appimage/build-appimage.sh` builds the AppImage in a podman
 container (Ubuntu 24.04) into `dist/`; the version comes from
 `project(... VERSION ...)` in `CMakeLists.txt`.
+
+Releases are built by GitHub Actions (`.github/workflows/release.yml`):
+set the version in `CMakeLists.txt`, give it a section `## X.Y.Z - date`
+in `CHANGELOG.md`, commit, and push a tag `vX.Y.Z`. The workflow refuses a
+tag that differs from the project version or has no changelog section,
+builds the AppImage with the script above and publishes the release with
+the AppImage, its SHA-256 and that section as text.
 
 ## Use
 
@@ -204,7 +212,11 @@ written back; keep the first backup.
 
 ## USB access
 
-Install the udev rule so the device is accessible without root:
+When the device is plugged in but this user may not open it, the
+application shows the commands that install the udev rule and offers to
+run them itself with pkexec (the administrator password is asked once);
+the scope then connects without being replugged. By hand, install the
+rule so the device is accessible without root:
 
 ```
 sudo cp 70-hantek6254.rules /etc/udev/rules.d/

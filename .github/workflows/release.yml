@@ -1,0 +1,43 @@
+# A pushed tag vX.Y.Z builds the AppImage with packaging/appimage (the same
+# container build as on a workstation) and publishes it as the GitHub release
+# of that tag, with the version's CHANGELOG.md section as its text.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: write
+
+jobs:
+  appimage:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag against CMakeLists.txt and CHANGELOG.md
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          project=$(sed -n 's/^project(OpenHantek6xx4 VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          if [ "$version" != "$project" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, but CMakeLists.txt has version $project"
+            exit 1
+          fi
+          packaging/release-notes.sh "$version" > release-notes.md
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build the AppImage
+        run: packaging/appimage/build-appimage.sh
+
+      - name: Checksum
+        working-directory: dist
+        run: sha256sum "OpenHantek6xx4-$VERSION-x86_64.AppImage" > "OpenHantek6xx4-$VERSION-x86_64.AppImage.sha256"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "OpenHantek6xx4 $VERSION" --notes-file release-notes.md \
+            "dist/OpenHantek6xx4-$VERSION-x86_64.AppImage" "dist/OpenHantek6xx4-$VERSION-x86_64.AppImage.sha256"
