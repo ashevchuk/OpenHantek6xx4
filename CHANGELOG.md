@@ -20,7 +20,7 @@ First release.
 - Files: frame files, CSV export, PNG/SVG export of the screen, a recorder
   of frame sequences.
 - Protocol decoding with libsigrokdecode: UART, I2C, SPI, CAN, 1-Wire, in a
-  thread of its own.
+  thread of its own; data bytes show their ASCII character beside the hex.
 - Signal generator (DDS): standard shapes, burst, AM, sweep, arbitrary
   waveforms from a file, the screen or the reference trace. FM and
   modulation from a scope input are offered but do not work on the tested

@@ -133,7 +133,11 @@ int main()
         uartByte(s, 'i', 10);
         s.hold(50);
         auto r = run("uart", {{"rx", 0}}, {{"baudrate", "9600"}}, s.samples, 96000);
-        check(r.error.empty() && has(r, "48") && has(r, "69"), "UART bytes 48 69: " + r.error + " " + texts(r));
+        check(r.error.empty() && has(r, "48 'H'") && has(r, "69 'i'"),
+              "UART bytes 48 69 with their characters: " + r.error + " " + texts(r));
+        auto dec = run("uart", {{"rx", 0}}, {{"baudrate", "9600"}, {"format", "dec"}}, s.samples, 96000);
+        check(dec.error.empty() && has(dec, "72") && !has(dec, "'"),
+              "UART in decimal: no characters guessed from decimal digits: " + texts(dec));
         auto bad = run("uart", {{"rx", 0}}, {{"baudrate", "fast"}}, s.samples, 96000);
         check(!bad.error.empty() && bad.annotations.empty(), "an option that does not parse is refused: " + bad.error);
         auto rows = std::all_of(r.annotations.begin(), r.annotations.end(), [&](const Annotation &a) {
@@ -182,7 +186,7 @@ int main()
         s.set(2, true);
         s.hold(10);
         auto r = run("spi", {{"clk", 0}, {"mosi", 1}, {"cs", 2}}, {}, s.samples, 1e6);
-        check(r.error.empty() && has(r, "3C"), "SPI byte 3C: " + r.error + " " + texts(r));
+        check(r.error.empty() && has(r, "3C '<'"), "SPI byte 3C with its character: " + r.error + " " + texts(r));
     }
 
     // 1-Wire: reset, presence, Skip ROM (0xCC) through both decoders.

@@ -2,9 +2,12 @@
 
 #include "decoder.h"
 
+#include "ascii.h"
+
 #include <libsigrokdecode/libsigrokdecode.h>
 
 #include <mutex>
+#include <set>
 
 namespace decode {
 
@@ -133,10 +136,21 @@ void start()
         startError = "no protocol decoder could be loaded";
 }
 
+// Annotation classes that carry one data byte each.
+const std::set<std::string> DATA_CLASSES = {"rx-data", "tx-data", "miso-data", "mosi-data", "data-read", "data-write",
+                                            "data"};
+
 struct Collector {
     std::map<const srd_decoder *, int> rowOffset;
     std::vector<Annotation> *out;
+    bool hexData; // data bytes are written in hex, so they can show their character
 };
+
+const char *className(const srd_decoder *d, int annClass)
+{
+    auto *names = static_cast<char **>(g_slist_nth_data(d->annotations, annClass));
+    return names ? names[0] : "";
+}
 
 void annotation(srd_proto_data *pdata, void *data)
 {
@@ -153,6 +167,10 @@ void annotation(srd_proto_data *pdata, void *data)
         while (a->ann_text[last + 1])
             last++;
         ann.shortText = a->ann_text[last];
+        if (c->hexData && DATA_CLASSES.count(className(d, a->ann_class))) {
+            ann.text = withAscii(ann.text);
+            ann.shortText = withAscii(ann.shortText);
+        }
     }
     c->out->push_back(std::move(ann));
 }
@@ -213,7 +231,10 @@ Result run(const std::string &protocol, const std::map<std::string, int> &channe
         result.error = "cannot start a decoder session";
         return result;
     }
-    Collector collector{{}, &result.annotations};
+    auto format = options.find("format");
+    // UART writes its data as the user chose (hex, dec, ascii...); the others always in hex.
+    const bool hexData = protocol != "uart" || format == options.end() || format->second == "hex";
+    Collector collector{{}, &result.annotations, hexData};
     srd_decoder_inst *below = nullptr;
     int offset = 0;
     for (const char *id : stack->decoders) {

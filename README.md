@@ -68,6 +68,8 @@ logic threshold of that channel, and the decoder's options. The whole
 record of each frame is turned into logic levels (threshold with a
 hysteresis of three codes) and decoded; the annotations appear in lanes
 under the screen and in the *Decoded* tab as a table from the trigger.
+Data bytes written in hex show their ASCII character beside them when it
+is printable (`55 'U'`); UART only with its data format set to hex.
 Decoding is a display setting, so it also works on stopped, opened and
 recorded frames; not in roll mode.
 

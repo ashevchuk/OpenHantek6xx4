@@ -65,6 +65,10 @@ add_executable(test_generator processing/test_generator.cpp)
 target_link_libraries(test_generator PRIVATE processing)
 add_test(NAME processing_generator COMMAND test_generator)
 
+add_executable(test_ascii decode/test_ascii.cpp)
+target_link_libraries(test_ascii PRIVATE decode)
+add_test(NAME decode_ascii COMMAND test_ascii)
+
 add_executable(test_framefile storage/test_framefile.cpp)
 target_link_libraries(test_framefile PRIVATE storage)
 add_test(NAME storage_framefile COMMAND test_framefile)

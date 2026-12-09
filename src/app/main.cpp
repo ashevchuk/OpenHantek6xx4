@@ -21,6 +21,8 @@ int main(int argc, char *argv[])
     applyTheme(app);
     QApplication::setApplicationVersion(OH6XX4_VERSION);
     QApplication::setWindowIcon(QIcon(":/openhantek6xx4.png"));
+    // Wayland compositors take the icon from the desktop entry named by the app id, not from the window.
+    QApplication::setDesktopFileName("openhantek6xx4");
     QCommandLineParser options;
     options.setApplicationDescription("Oscilloscope application for the Hantek 6254BD");
     options.addHelpOption();
