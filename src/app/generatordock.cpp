@@ -146,10 +146,9 @@ GeneratorDock::GeneratorDock(GeneratorController *generator, QWidget *parent)
         modSource_->addItem(tr("CH%1 input").arg(ch + 1), ch);
     modSource_->setToolTip(tr("Modulate with the internal oscillator or with the signal at a scope input"));
     form_->addRow(tr("Mod. source"), modSource_);
-    fmWarning_ = new QLabel(tr("FM does not work on the tested 6254BD, with the vendor software either: the output "
-                               "is an unmodulated sine at half the frequency."));
-    fmWarning_->setWordWrap(true);
-    form_->addRow(fmWarning_);
+    modulationWarning_ = new QLabel;
+    modulationWarning_->setWordWrap(true);
+    form_->addRow(modulationWarning_);
 
     sweep_ = new QCheckBox(tr("Sweep"));
     sweepLog_ = new QCheckBox(tr("Logarithmic"));
@@ -322,7 +321,15 @@ void GeneratorDock::updateFromController()
     form_->setRowVisible(deviation_, modulated && s.modulation == Modulation::FM);
     form_->setRowVisible(modFrequency_, modulated);
     form_->setRowVisible(modSource_, modulated);
-    form_->setRowVisible(fmWarning_, modulated && s.modulation == Modulation::FM);
+    QString warning;
+    if (modulated && s.modulation == Modulation::FM)
+        warning = tr("FM does not work on the tested 6254BD, with the vendor software either: the output is an "
+                     "unmodulated sine at half the frequency.");
+    else if (modulated && s.mod_source != processing::INTERNAL_MODULATION)
+        warning = tr("Modulation from a scope input does not work on the tested 6254BD, with the vendor software "
+                     "either: the amplitude stays at about 1 - depth/2.");
+    modulationWarning_->setText(warning);
+    form_->setRowVisible(modulationWarning_, !warning.isEmpty());
     form_->setRowVisible(sweepRow_, shapeMode);
     for (QWidget *w : {static_cast<QWidget *>(sweepStart_), static_cast<QWidget *>(sweepStop_),
                        static_cast<QWidget *>(sweepSteps_), static_cast<QWidget *>(sweepStepMs_)})

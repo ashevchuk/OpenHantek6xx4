@@ -62,8 +62,11 @@ application exits.
   two kinds of noise, with phase, amplitude (peak, up to 3.5 V into a high
   impedance) and offset (up to ±3.5 V).
 - Burst: N cycles per press of *Trigger*.
-- AM from the internal oscillator or from a scope input; the envelope
-  follows the shape of the waveform table (a sine gives a sine envelope).
+- AM; the envelope follows the shape of the waveform table (a sine gives
+  a sine envelope). Modulation from a scope input is offered as the vendor
+  software sends it, but on the tested unit the amplitude then stays at
+  about 1 - depth/2 whatever the input carries, with the vendor software
+  as well.
 - FM is offered as the vendor software sends it; on the tested unit the
   output is then an unmodulated sine at half the frequency, with the
   vendor software as well.

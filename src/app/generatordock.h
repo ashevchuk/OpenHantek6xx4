@@ -60,7 +60,7 @@ private:
     QDoubleSpinBox *deviation_;
     QDoubleSpinBox *modFrequency_;
     QComboBox *modSource_;
-    QLabel *fmWarning_;
+    QLabel *modulationWarning_;
     QWidget *sweepRow_;
     QCheckBox *sweep_;
     QCheckBox *sweepLog_;
