@@ -25,15 +25,32 @@ void check(int ret, const std::string &what)
 
 UsbError::UsbError(const std::string &what, int code) : std::runtime_error(what), code_(code) {}
 
+bool UsbError::accessDenied() const
+{
+    return code_ == LIBUSB_ERROR_ACCESS;
+}
+
 LibusbTransport::LibusbTransport(uint16_t vendor, uint16_t product)
 {
     check(libusb_init(&context_), "libusb_init");
-    handle_ = libusb_open_device_with_vid_pid(context_, vendor, product);
+    // Found but not opened (LIBUSB_ERROR_ACCESS: no udev rule) is told apart from not found.
+    int ret = LIBUSB_ERROR_NO_DEVICE;
+    libusb_device **list = nullptr;
+    ssize_t count = libusb_get_device_list(context_, &list);
+    for (ssize_t i = 0; i < count && !handle_; i++) {
+        libusb_device_descriptor d{};
+        if (libusb_get_device_descriptor(list[i], &d) == 0 && d.idVendor == vendor && d.idProduct == product)
+            ret = libusb_open(list[i], &handle_);
+    }
+    if (count >= 0)
+        libusb_free_device_list(list, 1);
     if (!handle_) {
         libusb_exit(context_);
-        throw UsbError("device not found or not accessible (check the udev rule)", LIBUSB_ERROR_NO_DEVICE);
+        if (ret == LIBUSB_ERROR_ACCESS)
+            throw UsbError("device found but not accessible (no udev rule)", ret);
+        throw UsbError("device not found", LIBUSB_ERROR_NO_DEVICE);
     }
-    int ret = libusb_claim_interface(handle_, INTERFACE);
+    ret = libusb_claim_interface(handle_, INTERFACE);
     if (ret < 0) {
         libusb_close(handle_);
         libusb_exit(context_);

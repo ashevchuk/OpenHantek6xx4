@@ -13,6 +13,7 @@
 #include "recorderdock.h"
 #include "scopewidget.h"
 #include "settingsmodel.h"
+#include "udevrule.h"
 
 #include "framefile.h"
 #include "settingsstore.h"
@@ -52,6 +53,8 @@ MainWindow::MainWindow(Acquisition *acquisition, SettingsModel *model, Generator
     scope_ = new ScopeWidget(model_, this);
     setCentralWidget(scope_);
     auto docks = addDocks(this, model_, generator_);
+    auto *udevRule = new UdevRuleInstaller(this);
+    connect(acquisition_, &Acquisition::deviceAccessDenied, udevRule, &UdevRuleInstaller::offer);
     connect(docks.generator, &GeneratorDock::arbitraryFromFrame, this, &MainWindow::arbitraryFromFrame);
     connect(docks.generator, &GeneratorDock::arbitraryFromReference, this, &MainWindow::arbitraryFromReference);
     measurements_ = docks.measurements;

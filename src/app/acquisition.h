@@ -82,6 +82,9 @@ signals:
     // After each connection, with the generator output switched off: whether
     // the device has a generator this application drives, and its calibration.
     void generatorReady(bool available, float calibration);
+    // The device is plugged in but this user may not open it (no udev rule);
+    // once until a connection succeeds.
+    void deviceAccessDenied();
 
 protected:
     void run() override;
@@ -116,6 +119,7 @@ private:
     QMutex jobsLock_;
     std::deque<std::function<void(h6xx4::Device &)>> jobs_;
     std::atomic<bool> jobPending_{false};
+    bool accessDeniedReported_ = false;
     QMutex generatorLock_;
     std::deque<std::function<void(h6xx4::Device &)>> generatorJobs_;
     processing::ScopeSettings autosetFrom_;

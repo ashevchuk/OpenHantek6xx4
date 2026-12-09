@@ -17,6 +17,8 @@ class UsbError : public std::runtime_error {
 public:
     UsbError(const std::string &what, int code);
     int code() const { return code_; }
+    // The device is there but the user may not open it (no udev rule).
+    bool accessDenied() const;
 
 private:
     int code_;

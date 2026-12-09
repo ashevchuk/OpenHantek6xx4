@@ -182,6 +182,7 @@ bool Acquisition::openDevice()
         }
         device_ = std::move(device);
         dirty_ = true;
+        accessDeniedReported_ = false;
         emit generatorReady(generator, calibration);
         emit connected(QStringLiteral("Hantek 6254BD %1, FPGA 0x%2, PCB %3%4")
                            .arg(QString::fromStdString(info.serial))
@@ -189,6 +190,13 @@ bool Acquisition::openDevice()
                            .arg(QString::fromStdString(info.pcb_version))
                            .arg(device_->offsets_calibrated() ? "" : ", offsets uncalibrated"));
         return true;
+    } catch (const h6xx4::UsbError &e) {
+        if (e.accessDenied() && !accessDeniedReported_) {
+            accessDeniedReported_ = true;
+            emit deviceAccessDenied();
+        }
+        setState(QStringLiteral("Not connected: %1").arg(e.what()));
+        return false;
     } catch (const std::exception &e) {
         setState(QStringLiteral("Not connected: %1").arg(e.what()));
         return false;
